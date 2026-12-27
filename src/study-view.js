@@ -7,7 +7,7 @@ const visibleKey='study-view:visible:v1';
 
 function studyView(plugin,start,cfg){
   const {app}=plugin,w=app.workspace;
-  let area,root,ui,navigate,preferencesEl,lookEl;
+  let area,root,ui,navigate,preferencesEl,tipsEl,preferenceText=zh=>zh;
   let visible=true,page='home',allWrong=false,wrongFrom='home',previous;
   let editing,preview=false,lastPath,ready=false,displayed=false;
   let banks=[],db=catalog([]),stats={},progress=null,groups=[],single=cfg.single;
@@ -51,7 +51,7 @@ function studyView(plugin,start,cfg){
   }
   function dismiss(id){
     known.add(id);persist();
-    if(lookEl)renderTipsSettings();
+    if(tipsEl)renderTipsSettings();
   }
   const hints={
     visible:id=>!known.has(id),dismiss,
@@ -402,50 +402,66 @@ function studyView(plugin,start,cfg){
     if(scroller)scroller.scrollTop=top;
   }
   function renderTipsSettings(){
-    if(!lookEl)return;
-    lookEl.replaceChildren();
+    if(!tipsEl)return;
+    tipsEl.replaceChildren();
     if(!known.size)return;
-    const tools=studyTools(lookEl,api.setIcon);
-    tools.button(lookEl,'sv-text-button','恢复已关闭的选择题提示',()=>{
+    const tools=studyTools(tipsEl,api.setIcon);
+    const restore=tools.button(tipsEl,'sv-text-button sv-pref-reset',preferenceText('恢复提示','Restore tips'),()=>{
       known.clear();persist();renderTipsSettings();
     });
+    restore.title=preferenceText('恢复已关闭的选择题提示','Restore dismissed quiz tips');
+    restore.setAttribute('aria-label',restore.title);
   }
-  function preferences(el,look){
-    preferencesEl=el;lookEl=look;
+  function preferences(el,look,tab,t=zh=>zh){
+    preferencesEl=el;preferenceText=t;
     const tools=studyTools(el,api.setIcon);
-    const line=title=>{
-      const item=tools.el(el,'sv-pref-line');
-      tools.el(item,'',title,'span');return item;
+    const section=title=>{
+      const box=tools.el(el,'sv-pref-section',null,'section');
+      const head=tools.el(box,'sv-group-head');
+      tools.el(head,'',title,'h3');
+      return {box,head};
     };
-    const select=(title,values,now,fn)=>{
-      const list=tools.el(line(title),'dropdown',null,'select');
-      list.setAttribute('aria-label',title);
-      for(const [id,name] of values)tools.el(list,'',name,'option').value=id;
-      list.value=now;list.onchange=()=>{fn(list.value);persist()};
+    const row=(parent,title,cls='')=>{
+      const line=tools.el(parent,'sv-pref-line '+cls);
+      tools.el(line,'sv-pref-name',title,'span');
+      return tools.el(line,'sv-pref-control');
     };
-    const followBox=tools.el(line('跟随当前笔记'),'',null,'input');
-    followBox.type='checkbox';followBox.checked=cfg.follow;followBox.setAttribute('aria-label','跟随当前笔记');
-    followBox.onchange=()=>{
-      cfg.follow=followBox.checked;if(cfg.follow)follow(w.getActiveFile?.());
-      persist();render();
-    };
-    select('默认练习模式',['order','random','mix'].map(id=>[id,modes[id]]),cfg.mode,v=>cfg.mode=v);
-    select('选项快捷键',Object.keys(layouts).map(key=>[key,key]),cfg.layout||progress?.layout||'1234',v=>cfg.layout=v);
-    tools.el(el,'sv-muted','空格确认，左右方向键翻题。');
-    const scope=tools.el(el,'sv-pref-block');
-    tools.el(scope,'','题库范围','h3');
-    tools.el(scope,'sv-muted','默认识别「题库」文件夹和 .题库.md 笔记。右键笔记或文件夹可调整学习范围。');
-    for(const [path,include] of Object.entries(plugin.rules)){
-      const item=tools.el(scope,'sv-pref-line');
-      tools.el(item,'sv-grow',path,'span');tools.el(item,'sv-muted',include?'加入':'排除','span');
-    }
-    tools.button(el,'sv-text-button','管理选择题组',()=>{
+    const practice=section(t('练习','Practice'));
+    tipsEl=tools.el(practice.head,'sv-pref-tools');
+    const modeLabel=t('默认练习模式','Default mode'),keyLabel=t('选项快捷键','Answer keys');
+    tools.choices(row(practice.box,modeLabel),modeLabel,
+      ['order','random','mix'].map((id,i)=>[id,t(modes[id],['In order','Random','Mixed'][i])]),cfg.mode,value=>{cfg.mode=value;persist()});
+    tools.choices(row(practice.box,keyLabel),keyLabel,
+      Object.keys(layouts).map(key=>[key,key]),cfg.layout||progress?.layout||'1234',value=>{cfg.layout=value;persist()});
+    const scope=section(t('题库范围','Question banks'));
+    tools.button(scope.head,'sv-text-button sv-pref-link',t('管理题组','Manage groups'),()=>{
       app.setting?.close?.();
       if(!visible)toggle();
       openGroupsPage();area.show?.();
     },'layers');
+    const followLabel=t('跟随当前笔记','Follow active note');
+    const followBox=tools.el(row(scope.box,followLabel,'sv-pref-switch'),'',null,'input');
+    followBox.type='checkbox';followBox.checked=cfg.follow;
+    followBox.setAttribute('role','switch');followBox.setAttribute('aria-label',followLabel);
+    followBox.onchange=()=>{
+      cfg.follow=followBox.checked;if(cfg.follow)follow(w.getActiveFile?.());
+      persist();render();
+    };
+    const source=row(scope.box,t('默认识别','Default sources'),'sv-pref-sources');
+    tools.el(source,'sv-pref-value',t('题库/ 下的笔记和以 .题库.md 结尾的文件','Notes in 题库/ and files ending in .题库.md'));
+    tools.el(source,'sv-pref-help',t('右键笔记或文件夹可调整范围。','Right-click a note or folder to change its scope.'));
+    const rules=Object.entries(plugin.rules);
+    if(rules.length){
+      const more=tools.el(scope.box,'sv-pref-rules',null,'details');
+      const summary=tools.el(more,'',t('自定义范围','Custom sources'),'summary');
+      tools.el(summary,'sv-pref-total',String(rules.length),'span');
+      for(const [path,include] of rules){
+        const item=tools.el(more,'sv-pref-path');
+        tools.el(item,'sv-grow',path,'span');tools.el(item,'sv-pref-help',include?t('加入','Included'):t('排除','Excluded'),'span');
+      }
+    }
     renderTipsSettings();
-    return ()=>{if(preferencesEl===el){preferencesEl=null;lookEl=null}};
+    return ()=>{if(preferencesEl===el){preferencesEl=null;tipsEl=null}};
   }
   function mount(node,route){
     root=node;ui=studyTools(node,api.setIcon);navigate=route;render();
@@ -461,7 +477,7 @@ function studyView(plugin,start,cfg){
     if(old!==single&&page!=='edit'&&page!=='resolve')render();
   });
   area=joinStudyArea(plugin,api,{
-    id:'quiz',order:1,name:()=> '选择题',visible:()=>visible,toggle,mount,preferences
+    id:'quiz',order:1,name:(t=zh=>zh)=>t('选择题','Quiz'),visible:()=>visible,toggle,mount,preferences,livePreferences:true
   });
   plugin.addCommand({id:'toggle-study-view',name:'切换学习面板',callback:toggle});
   function launch(){

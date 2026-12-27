@@ -274,10 +274,14 @@ function studySurface(plugin,api,primary){
   let color=/^#[0-9a-f]{6}$/i.test(appearance.color)?appearance.color:null;
   function decorate(node){
     if(!node)return;
-    const state=node.classList?.contains?.('sv-preview')||showing();
+    const sample=node.classList?.contains?.('sv-preview');
+    const state=sample||showing();
+    if(sample)node.setAttribute('aria-hidden','true');
+    else{
+      node.setAttribute('aria-label',state?t('收起 Learn','Hide Learn'):t('打开 Learn','Open Learn'));
+      node.title=state?t('收起 Learn','Hide Learn'):t('打开 Learn','Open Learn');
+    }
     node.setAttribute('aria-expanded',String(state));
-    node.setAttribute('aria-label',state?t('收起 Learn','Hide Learn'):t('打开 Learn','Open Learn'));
-    node.title=state?t('收起 Learn','Hide Learn'):t('打开 Learn','Open Learn');
     node.style?.setProperty?.('--sv-icon-size',size+'px');
     if(color){
       const [r,g,b]=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
@@ -302,30 +306,49 @@ function studySurface(plugin,api,primary){
       decorate(alternative);
     }else{alternative?.remove();alternative=null}
   }
-  function lookSettings(root){
-    const box=elem(root,'section','sv-look');
-    const head=elem(box,'div','sv-pref-line');
-    elem(head,'h3','',t('Learn 按钮','Learn button'));
-    const row=elem(box,'div','sv-pref-line');
-    const preview=elem(row,'div','sv-launcher sv-preview');
-    setIcon?.(preview,launcherIcon);elem(preview,'span','sv-launcher-text',title());
-    const sizes=elem(row,'div','sv-segments');
-    const buttons=[[16,t('小','S')],[19,t('中','M')],[22,t('大','L')]].map(([n,name])=>
-      [n,button(sizes,'sv-segment',name,()=>{size=n;apply(true)})]);
-    const field=elem(row,'label','sv-color',t('颜色','Color'));
-    const input=elem(field,'input','');input.type='color';input.setAttribute('aria-label',t('按钮颜色','Button color'));
-    const apply=save=>{
-      for(const [n,b] of buttons)b.setAttribute('aria-pressed',String(size===n));
-      input.value=color||'#8564ed';
-      decorate(preview);launcher();
-      changedSize();if(save)pref('look',{size,color,fontSize});
+  // The provider that offers a language preference can load before or after us.
+  const settingsLanguage=()=>ordered().find(p=>p.language)?.language()||'zh';
+  function lookSettings(root,t){
+    const box=elem(root,'section','sv-look sv-pref-section');
+    const head=elem(box,'div','sv-group-head');
+    const name=t('学习面板','Learn panel');
+    elem(head,'h3','',name);
+    const preview=elem(head,'div','sv-launcher sv-preview');
+    setIcon?.(preview,launcherIcon);
+    const row=label=>{
+      const line=elem(box,'div','sv-pref-line');
+      elem(line,'span','sv-pref-name',label);
+      return elem(line,'div','sv-pref-control');
     };
-    const font=elem(box,'label','sv-pref-line',t('面板字号','Panel font size'));
-    const select=elem(font,'select','dropdown');
-    for(const n of [13,14,15,16])elem(select,'option','',n+' px').value=String(n);
-    select.value=String(fontSize);
-    select.onchange=()=>{fontSize=Number(select.value);apply(true)};
-    button(head,'sv-text-button',t('恢复默认','Reset'),()=>{color=null;size=19;fontSize=14;select.value='14';apply(true)});
+    const iconLabel=t('按钮大小','Button size');
+    const sizes=preferenceChoices(row(iconLabel),iconLabel,
+      [[16,t('小','S')],[19,t('中','M')],[22,t('大','L')]],size,n=>{size=n;apply(true)});
+    const colorLabel=t('按钮底色','Button color');
+    const colorRow=row(colorLabel);
+    const field=elem(colorRow,'label','sv-color');
+    const input=elem(field,'input','');input.type='color';input.setAttribute('aria-label',colorLabel);
+    const colorName=elem(field,'span','sv-color-name');
+    const useTheme=button(colorRow,'sv-text-button sv-use-theme',t('跟随主题','Use theme color'),()=>{
+      color=null;apply(true);
+    });
+    const fontLabel=t('面板字号','Panel font size');
+    const fonts=preferenceChoices(row(fontLabel),fontLabel,
+      [13,14,15,16].map(n=>[n,n+' px']),fontSize,n=>{fontSize=n;apply(true)});
+    const apply=save=>{
+      sizes(size);fonts(fontSize);
+      decorate(preview);
+      const rgb=preview.ownerDocument.defaultView?.getComputedStyle?.(preview)?.backgroundColor?.match(/\d+/g);
+      const theme=rgb?.length>=3?'#'+rgb.slice(0,3).map(v=>Number(v).toString(16).padStart(2,'0')).join(''):'#8564ed';
+      input.value=color||theme;
+      colorName.textContent=color?color.toUpperCase():t('跟随主题','Theme color');
+      useTheme.hidden=!color;
+      launcher();changedSize();
+      if(save)pref('look',{size,color,fontSize});
+    };
+    const reset=button(head,'sv-text-button sv-pref-reset',t('恢复默认','Reset'),()=>{
+      color=null;size=19;fontSize=14;apply(true);
+    });
+    reset.setAttribute('aria-label',name+' · '+reset.textContent);
     input.oninput=()=>{color=input.value;apply(false)};
     input.onchange=()=>{color=input.value;apply(true)};
     apply(false);
@@ -468,29 +491,54 @@ function studySurface(plugin,api,primary){
           this.layout=elem(this.containerEl,'div','sv-prefs');
           const top=elem(this.layout,'div','sv-pref-head');
           elem(top,'h2','',title());
-          this.nav=elem(top,'div','sv-segments');
-          this.nav.setAttribute('role','group');this.nav.setAttribute('aria-label',title());
+          this.nav=elem(top,'div','sv-segments sv-pref-tabs');
+          this.nav.setAttribute('role','tablist');this.nav.setAttribute('aria-label',title());
+          this.nav.onkeydown=e=>{
+            const ids=[...this.triggers.keys()],i=ids.indexOf(this.page);
+            const next=adjacentChoice(e,i,ids.length);
+            if(next==null)return;
+            this.select(ids[next]);
+            this.triggers.get(this.page).focus({preventScroll:true});
+          };
           this.look=elem(this.layout,'div','sv-page sv-appearance');
-          lookSettings(this.look);
+          this.sharedLook=elem(this.look,'div','sv-appearance-common');
+          this.locale=null;
           this.pages.set('look',this.look);
         }
         this.reconcile();
       }
       reconcile(){
         if(!this.layout)return;
-        for(const [p,x] of this.mounted)if(parts.get(p.id)!==p){
+        const locale=settingsLanguage(),changed=this.locale!==locale;
+        const text=(zh,en)=>locale==='en'?en:zh;
+        if(changed){
+          this.locale=locale;
+          this.layout.lang=locale;
+          this.sharedLook.replaceChildren();
+          lookSettings(this.sharedLook,text);
+        }
+        // Only redraw live preferences. A participant with a pending form keeps its draft.
+        for(const [p,x] of this.mounted)if(parts.get(p.id)!==p||(changed&&p.livePreferences)){
           x.release?.();x.node.remove();x.look.remove();this.mounted.delete(p);this.pages.delete(p.id);
         }
         for(const p of ordered())if(!this.mounted.has(p)){
           const node=elem(this.layout,'div','sv-page sv-options-'+p.id);
           const look=elem(this.look,'div','sv-appearance-'+p.id);
           this.pages.set(p.id,node);
-          this.mounted.set(p,{node,look,release:p.preferences(node,look,this)});
+          this.mounted.set(p,{node,look,release:p.preferences(node,look,this,text)});
         }
         this.nav.replaceChildren();
         this.triggers=new Map();
-        for(const [id,label] of [...ordered().map(p=>[p.id,p.name()]),['look',t('个性化','Appearance')]]){
-          this.triggers.set(id,button(this.nav,'sv-segment',label,()=>this.select(id)));
+        for(const [id,label] of [...ordered().map(p=>[p.id,p.name(text)]),['look',text('个性化','Appearance')]]){
+          const trigger=button(this.nav,'sv-segment',label,()=>this.select(id));
+          const panel=this.pages.get(id);
+          trigger.id='sv-pref-tab-'+id;trigger.title='';
+          panel.id='sv-pref-panel-'+id;
+          trigger.setAttribute('role','tab');
+          trigger.setAttribute('aria-controls',panel.id);
+          panel.setAttribute('role','tabpanel');
+          panel.setAttribute('aria-labelledby',trigger.id);
+          this.triggers.set(id,trigger);
         }
         this.select(this.request||this.page||ordered()[0]?.id);
         this.request=null;
@@ -498,7 +546,10 @@ function studySurface(plugin,api,primary){
       select(id){
         this.page=this.pages.has(id)?id:ordered()[0]?.id||'look';
         for(const [key,node] of this.pages)node.hidden=key!==this.page;
-        for(const [key,b] of this.triggers)b.setAttribute('aria-pressed',String(key===this.page));
+        for(const [key,b] of this.triggers){
+          b.setAttribute('aria-selected',String(key===this.page));
+          b.tabIndex=key===this.page?0:-1;
+        }
         this.containerEl.scrollTop=0;
       }
       hide(){
@@ -529,6 +580,11 @@ function studySurface(plugin,api,primary){
   function sync(){
     if(dead)return;
     launcher();
+    if(tab?.layout&&tab.locale!==settingsLanguage()){
+      const y=tab.containerEl.scrollTop;
+      tab.reconcile();
+      tab.containerEl.scrollTop=y;
+    }
     const now=primary.visible();
     if(now!==requested){requested=now;schedule(null,now)}
   }
@@ -561,6 +617,52 @@ function studySurface(plugin,api,primary){
       mark.release?.();
     }
   };
+}
+
+// Keyboard navigation is scoped to the focused tab strip or single-choice field.
+function adjacentChoice(e,index,total,allowVertical=false){
+  if(!total||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+  const horizontal=e.key==='ArrowLeft'||e.key==='ArrowRight';
+  const vertical=allowVertical&&(e.key==='ArrowUp'||e.key==='ArrowDown');
+  if(!horizontal&&!vertical&&e.key!=='Home'&&e.key!=='End')return;
+  e.preventDefault();e.stopPropagation();
+  if(e.key==='Home')return 0;
+  if(e.key==='End')return total-1;
+  const step=e.key==='ArrowLeft'||e.key==='ArrowUp'?-1:1;
+  return (index+total+step)%total;
+}
+function preferenceChoices(parent,label,items,value,onChange){
+  const root=parent.ownerDocument.createElement('div');
+  root.className='sv-pref-choices';
+  root.setAttribute('role','radiogroup');root.setAttribute('aria-label',label);
+  parent.appendChild(root);
+  const controls=items.map(([id,name])=>{
+    const b=root.ownerDocument.createElement('button');
+    b.type='button';b.textContent=name;
+    b.setAttribute('role','radio');
+    b.onclick=()=>choose(id);
+    root.appendChild(b);return b;
+  });
+  function update(next){
+    value=next;
+    controls.forEach((b,i)=>{
+      const active=items[i][0]===value;
+      b.setAttribute('aria-checked',String(active));b.tabIndex=active?0:-1;
+    });
+  }
+  function choose(next){
+    if(next===value)return;
+    update(next);onChange(next);
+  }
+  root.onkeydown=e=>{
+    const i=controls.indexOf(e.target);
+    if(i<0)return;
+    const next=adjacentChoice(e,i,items.length,true);
+    if(next==null)return;
+    choose(items[next][0]);controls[next].focus();
+  };
+  update(value);
+  return update;
 }
 
 // Implemented locally in both packages so either may be installed on its own.
@@ -636,7 +738,7 @@ function studyTools(root,icons){
     return track;
   }
   const operations=track=>el(track.parentElement.parentElement,'sv-ops');
-  return {el,icon,button,symbol,section,progress,operations};
+  return {el,icon,button,symbol,section,progress,operations,choices:preferenceChoices};
 }
 
 module.exports={joinStudyArea,studyTools};

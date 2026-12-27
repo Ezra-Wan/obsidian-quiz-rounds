@@ -2,16 +2,25 @@
 const {practice,layouts,modes,keyset,secret}=require('./session');
 
 const {createTimer}=require('./latency');
-function mount(root,banks,data,save,skipped=0,renderExplanation){
+function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
   let clearExplanation;
   const doc=root.ownerDocument;
   const app=practice(banks,data);
   const {state}=app;
   const timer=createTimer();
-  const inactive=()=>timer.invalidate();
+  let media=new Map(),epoch=0;
+  const inactive=()=>{epoch++;timer.invalidate()};
   const startTimer=()=>{
-    timer.invalidate();
-    if(app.current()&&!app.run.result&&!app.resumed&&!doc.hidden&&doc.hasFocus?.()!==false)timer.start();
+    inactive();
+    const token=epoch;
+    function start(){
+      if(token===epoch&&!disposed&&app.current()&&!app.run.result&&!app.resumed&&
+          !doc.hidden&&doc.hasFocus?.()!==false)timer.start();
+    }
+    // Slow or missing assets must not teach the scheduler a slow response.
+    if(media.size)Promise.all([...media.values()].map(item=>item.ready))
+      .then(done=>{if(done.every(Boolean))start()});
+    else start();
   };
   let panel=false, seq=[], disposed=false, revision=0, warning='';
   const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -61,7 +70,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
   function flip(direction){
     const moving=direction===1 && app.page().kind==='live' && !!app.run.result;
     if(!app.browse(direction))return;
-    timer.invalidate();
+    inactive();
     if(moving){changed(true);startTimer()}
     else draw(true);
   }
@@ -70,7 +79,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
     if(!app.current())return;
     const moving=!!app.run.result;
     if(!moving && !app.run.unknown && !app.run.selected.length)return;
-    if(doc.hidden||doc.hasFocus?.()===false)timer.invalidate();
+    if(doc.hidden||doc.hasFocus?.()===false)inactive();
     if(app.confirm(moving?null:timer.finish())) {
       changed(moving);
       if(moving)startTimer();
@@ -90,7 +99,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
     root.scrollTop+=Math.min(available,overflow);
   }
   function showKeys(on){
-    timer.invalidate(); panel=on; seq=[]; draw();
+    inactive(); panel=on; seq=[]; draw();
   }
   function keydown(e) {
     if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.closest?.('input,select,textarea,[contenteditable="true"],.yp-explanation summary,.yp-note a,.yp-note button'))return;
@@ -131,6 +140,23 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
     const {bank,run,mode,wrong}=app, {round}=run;
     const {q,kind,index,extra,result,selected,unknown,canPrev,canNext}=app.page();
     const past=kind==='past', future=kind==='future', browsing=past||future;
+    // A selection redraws the controls. Reuse loaded fields on this page so
+    // MathJax and image loads survive keyboard input without flashing.
+    const old=media;
+    media=new Map();
+    function field(parent,tag,cls,text,slot){
+      const prev=old.get(slot);
+      if(prev&&prev.id===q.id&&prev.source===q.path&&prev.text===text){
+        old.delete(slot);
+        media.set(slot,prev);
+        parent.appendChild(prev.host);
+        return prev.host;
+      }
+      const host=el(parent,tag,cls,text);
+      const rendering=renderMedia?.(host,text,q.path||'');
+      if(rendering)media.set(slot,{...rendering,host,id:q.id,source:q.path,text});
+      return host;
+    }
     const bar=el(root,'header','yp-tools');
     const tools=el(bar,'div','yp-bank');
     if(banks.length>1){
@@ -189,7 +215,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
       turn(-1,'上一题',canPrev);
       el(nav,'span','yp-count',(extra?'穿插复习 · ':'')+String(index).padStart(2,'0')+' / '+String(round.total).padStart(2,'0'));
       turn(1,past&&!app.current()&&index===round.total?'返回总结':future?'预览下一题':kind==='live'&&!result?'预览下一题':kind==='live'&&!extra&&index===round.total?'完成本轮':'下一题',canNext);
-      const heading=el(body,'h2','yp-stem',q.stem);
+      const heading=field(body,'h2','yp-stem',q.stem,'stem');
       heading.setAttribute('aria-live','polite');
       const list=el(body,'div','yp-choices');
       q.options.forEach((text,i)=>{
@@ -198,7 +224,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
         const b=button(list,'yp-choice '+(mark?'is-'+mark:''),null,()=>choose(i));
         b.setAttribute('aria-pressed',String(picked)); b.disabled=browsing||!!result;
         el(b,'kbd','yp-key',keys[i]||letters[i]);
-        el(b,'span','yp-option',text);
+        field(b,'span','yp-option',text,i);
         if(mark){
           const missed=mark==='right'&&!picked;
           const hint=q.multiple&&result==='wrong'?'漏选':'正确';
@@ -238,6 +264,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
       }
       if(mode==='wrong')el(body,'p','yp-caption','多次答对后，题目会自动移出错题本。');
     }
+    for(const item of old.values())item.dispose();
     if(skipped) el(body,'p','yp-caption','已跳过 '+skipped+' 项无法识别或重复的内容。');
     el(root,'div','yp-warning',warning).setAttribute('role','alert');
     root.focus({preventScroll:true});root.scrollTop=scroll;
@@ -248,7 +275,9 @@ function mount(root,banks,data,save,skipped=0,renderExplanation){
   draw(true);startTimer();
   return ()=>{disposed=true;
     clearExplanation?.();
-    timer.invalidate();
+    inactive();
+    for(const item of media.values())item.dispose();
+    media.clear();
     doc.defaultView?.removeEventListener('blur',inactive);
     doc.removeEventListener?.('visibilitychange',inactive);
     root.removeEventListener('keydown',keydown,true);root.replaceChildren()};

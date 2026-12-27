@@ -1,4 +1,5 @@
 'use strict';
+const {mediaParts}=require('./media');
 
 // The display text stays as written. Only identity matching ignores whitespace,
 // list formatting, answer changes and option order.
@@ -14,7 +15,7 @@ function identity(stem, options) {
   return 'md-auto-' + hex(a) + hex(b);
 }
 
-const choiceLine=/^(?:[-+*]\s+)?([A-Za-zＡ-Ｚａ-ｚ])(?:\s*[.．、)）:：]\s*|\s+)(.*)$/;
+const choiceLine=/^(?:[-+*]\s+)?([A-Za-zＡ-Ｚａ-ｚ])(?:\s*[.．、)）:：]\s*|\s+)(.*)$/s;
 const answerLine=/^(?:参考|正确)?答案\s*[:：]\s*(.*)$/;
 const explanationLine=/^(?:(?:答案)?解析\s*[:：]|【(?:答案)?解析】\s*[:：]?|(\*\*|__)(?:【(?:答案)?解析】|(?:答案)?解析)\s*[:：]?\1\s*[:：]?)\s*(.*)$/;
 const divider=/^(?:-{3,}|\*{3,}|_{3,})$/;
@@ -71,16 +72,38 @@ function quizRegions(lines) {
   return {ranges,marked,errors};
 }
 
+// Read a complete display formula before looking for more option labels.
+// A broken equation cannot absorb a later question or cross a quiz boundary.
+const oddMath=line=>line.includes('$$')&&(line.match(/(?<!\\)\$\$/g)||[]).length%2===1;
+function endMath(lines,n,end){
+  if(!oddMath(lines[n]))return n;
+  for(let i=n+1;i<end;i++){
+    const line=lines[i];
+    if(line===null||divider.test(line)||answerLine.test(line)||explanationLine.test(line))break;
+    if(oddMath(line))return i;
+  }
+  return n;
+}
+function mediaLine(line){
+  if(!/^(?:!\[|\$)/.test(line))return false;
+  const parts=mediaParts(line);
+  return parts.length>0&&parts.every(p=>p.type!=='text'||!p.raw.trim());
+}
+const appendLine=(before,text)=>before?before+'\n'+text:text;
+
 // An explanation may itself compare A. and B. Scan a run of choices only
 // from a possible stem, and accept that boundary only if an answer follows.
 function startsQuestion(lines,n,end) {
   if (choiceLine.test(lines[n])) return false;
   let count=0;
-  for (let i=n+1;i<end;i++){
-    const line=lines[i];
-    if (line===null) break;
-    if (!line) continue;
-    if (!choiceLine.test(line)) return count>0 && answerLine.test(line);
+  for (let i=endMath(lines,n,end)+1;i<end;i++){
+    let line=lines[i];
+    if (line===null||divider.test(line))break;
+    if (!line)continue;
+    const to=endMath(lines,i,end);
+    if(to>i){line=lines.slice(i,to+1).join('\n');i=to}
+    if(mediaLine(line))continue;
+    if(!choiceLine.test(line))return count>0&&answerLine.test(line);
     count++;
   }
   return false;
@@ -107,9 +130,9 @@ function readExplanation(raw,lines,start,first,end,marked) {
 
 function parseMarkdown(text, path='') {
   const questions=[];
-  let skipped=0, stem='', id='', options=new Map(), invalid=false, last=null;
+  let skipped=0, stem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
   function reset() {
-    stem=''; id=''; options=new Map(); invalid=false; last=null;
+    stem=''; id=''; options=new Map(); invalid=false; last=null; lastKey=''; afterDiagram=false;
   }
   function discard() {
     last=null;
@@ -122,7 +145,7 @@ function parseMarkdown(text, path='') {
     const keys=[...options.keys()];
     const correct=Array.from(labels, label=>keys.indexOf(label));
     const contiguous=keys.every((_,i)=>options.has(String.fromCharCode(65+i)));
-    if (invalid || !stem || options.size<2 || !contiguous || !labels ||
+    if (invalid || !stem || options.size<2 || [...options.values()].some(v=>!v) || !contiguous || !labels ||
       correct.includes(-1) || new Set(correct).size!==correct.length) {
       skipped++;
       reset();
@@ -142,7 +165,7 @@ function parseMarkdown(text, path='') {
   const {ranges,marked,errors}=quizRegions(lines);
   for(const [start,end] of ranges){
     for(let n=start;n<end;n++){
-      const line=lines[n];
+      let line=lines[n];
       if (line===null || divider.test(line)) {discard();continue}
       if (!line) continue;
       const answer=answerLine.exec(line);
@@ -157,23 +180,38 @@ function parseMarkdown(text, path='') {
         }
         continue;
       }
+      const to=endMath(lines,n,end);
+      if(to>n){line=lines.slice(n,to+1).join('\n');n=to}
+      // A media-only line belongs to the preceding stem or last option.
+      // This also supports "A." followed by just an image or a formula.
+      if((stem||lastKey)&&mediaLine(line)){
+        if(lastKey)options.set(lastKey,appendLine(options.get(lastKey),line));
+        else {stem=appendLine(stem,line);afterDiagram=true}
+        continue;
+      }
       // Inside a quiz, Q: at the start of a question is an optional stem prefix.
       const prompt=marked&&!options.size&&/^Q[:：]\s*\S/.test(line);
       const choice=prompt?null:choiceLine.exec(line);
       if (choice) {
         const key=choice[1].normalize('NFKC').toUpperCase();
         const value=choice[2].trim();
-        if (!value || options.has(key)) invalid=true;
+        if (options.has(key)) invalid=true;
         options.set(key,value);
+        lastKey=key;
         last=null;
         continue;
       }
-      // A new stem cannot inherit options from an unfinished question.
-      discard();
+      // Preserve "given … / diagram / what is …?". A new heading,
+      // numbered question or explicit Q: still starts a different prompt.
+      const follow=afterDiagram&&!options.size&&!prompt&&!/^(?:#{1,6}\s+|\d+\s*[.．、)）])/.test(line);
+      if(!follow)discard();
       const plain=(prompt?line.slice(2).trimStart():line).replace(/^#{1,6}\s+/, '').replace(/^\d+\s*[.．、)）]\s*/, '').trim();
       const tag=/\s+\^([\p{L}\p{N}_-]+)$/u.exec(plain);
       if (tag) id=tag[1];
-      stem=(tag ? plain.slice(0,tag.index) : plain).trim();
+      const fragment=(tag ? plain.slice(0,tag.index) : plain).trim();
+      stem=appendLine(stem,fragment);
+      afterDiagram=mediaLine(fragment)||(/!\[|\$\$/.test(fragment)&&
+        mediaParts(fragment).some(p=>p.type==='image'||p.display));
     }
     discard();
   }

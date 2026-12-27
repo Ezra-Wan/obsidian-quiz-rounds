@@ -53,13 +53,22 @@
 .yp .yp-kind {font-weight:600;color:var(--yp-accent);letter-spacing:.06em;}
 .yp .yp-count {font-variant-numeric:tabular-nums;letter-spacing:.04em;}
 .yp .yp-stem {font-family:var(--font-text,"Microsoft YaHei","PingFang SC",sans-serif); letter-spacing:.01em; font-size:clamp(19px,3.6cqw,24px); line-height:1.65; margin:0 0 26px; color:var(--yp-fg); font-weight:600; overflow-wrap:anywhere;white-space:pre-wrap;}
-.yp .yp-choices {display:grid; gap:10px;}
+.yp .yp-choices {display:grid; grid-template-columns:minmax(0,1fr); gap:10px;}
 .yp .yp-choice {
   display:flex;gap:16px;align-items:center;justify-content:flex-start;
   border:1px solid var(--yp-line);border-radius:var(--yp-r);width:100%; text-align:left;
   min-height:56px; padding:12px 17px; line-height:1.65; color:var(--yp-fg);font-size:16px;
 }
-.yp .yp-option {flex:1;white-space:pre-wrap;overflow-wrap:anywhere;}
+.yp .yp-option {flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;}
+.yp .yp-image {display:inline-block;vertical-align:middle;max-width:100%;line-height:0;}
+.yp .yp-image img {display:block;max-width:100%;max-height:min(28vh,300px);object-fit:contain;border-radius:5px;}
+.yp .yp-option .yp-image img {max-height:min(18vh,180px);pointer-events:none;}
+.yp .yp-missing-image {color:var(--yp-sub);font-size:.88em;font-weight:400;overflow-wrap:anywhere;}
+.yp .yp-math {font-weight:400;letter-spacing:normal;white-space:normal;max-width:100%;display:inline-block;vertical-align:middle;overflow-x:auto;overflow-y:hidden;}
+.yp .yp-math mjx-container {pointer-events:none;}
+.yp .yp-math.yp-display {display:block;}
+.yp .yp-display mjx-container[display="true"] {margin:.45em 0;}
+.yp .yp-option .yp-display mjx-container[display="true"] {text-align:left;margin:.15em 0;}
 .yp .yp-choice:disabled:hover{background-color:transparent;}
 .yp .yp-key,.yp .yp-space {display:inline-grid;place-items:center;padding:0; font:500 14px/1.2 var(--font-monospace,Consolas,monospace);font-variant-numeric:tabular-nums;min-width:27px; height:26px; border:1px solid var(--yp-line);border-radius:5px;box-shadow:0 1px 0 var(--yp-line);color:var(--yp-sub);background:var(--yp-wash);}
 .yp .yp-mark {font-size:14px; font-weight:600; color:var(--mark);}

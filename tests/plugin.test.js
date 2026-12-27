@@ -385,3 +385,69 @@ test('损坏的 quiz 区域在打开空题库时明确提示，不会回退到�
   assert.equal(p.writes.length,0);
   p.onunload();
 });
+
+test('打包实测题干和选项公式，图片选项支持点击及键盘，重绘复用原图，回看继续渲染',async()=>{
+  let loads=0,finished=0;
+  const formulas=[];
+  const P=getPlugin({
+    async loadMathJax(){loads++},
+    renderMath(tex,display){formulas.push({tex,display});const n=new Element('mjx');n.textContent=tex;return n},
+    async finishRenderMath(){finished++}
+  });
+  const file={path:'题库/图题.md'},resources=[];
+  const p=new P({getMarkdownFiles:()=>[file],
+    cachedRead:async()=>['<!-- quiz -->','数出 $n$ 个格子。','![[方格.png|230]]',
+      'A. ![灰格|80](../插图/A.png) $x$','B. $$','x + 1','$$','答案：A','解析：核对数量',
+      '---','第二题 $y$','A. 甲','B. 乙','答案：B','<!-- /quiz -->'].join('\n'),
+    getAbstractFileByPath:path=>({path}),
+    getResourcePath:f=>{resources.push(f.path);return 'local://'+f.path}});
+  await p.onload();p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl,find=cls=>el.querySelector('.yp-'+cls);
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const images=()=>el.all().filter(e=>e.tag==='img');
+  await flush();
+  assert.equal(loads,1);
+  assert.deepEqual(resources,['题库/方格.png','插图/A.png']);
+  assert.deepEqual(formulas,[{tex:'n',display:false},{tex:'x',display:false},{tex:'x + 1',display:true}]);
+  assert.equal(finished,3);
+  const [first,second]=images();
+  assert.equal(first.width,230);assert.equal(second.alt,'灰格');
+  first.onload();second.onload();
+  find('choice').click();
+  assert.equal(find('choice').attrs['aria-pressed'],'true');
+  el.key('2');el.key('1');
+  assert.equal(images()[0],first);
+  assert.equal(images()[1],second);
+  el.key(' ');await p.writing;
+  assert.equal(find('result').children[0].textContent,'答对了');
+  assert.equal(find('note').textContent,'核对数量');
+  assert.equal(formulas.length,3);
+  assert.equal(resources.length,2);
+  assert.equal(JSON.stringify(p.stored).includes('local://'),false);
+  el.key('ArrowRight');await flush();
+  assert.equal(images().length,0);
+  assert.equal(find('math').children[0].textContent,'y');
+  el.key('ArrowLeft');await flush();
+  assert.equal(find('kind').textContent,'回看 · 单选题');
+  assert.equal(find('math').children[0].textContent,'n');
+  assert.equal(images().length,2);
+  assert.equal(find('choice').disabled,true);
+  assert.equal(loads,1);
+  const latest=images()[0];
+  p.dialog.close();
+  assert.equal(latest.onload,null);
+  p.onunload();
+});
+
+test('图片加载失败时不把等待算成慢答，也不阻断选择与提交',async()=>{
+  const P=getPlugin(),file={path:'题库/缺图.md'};
+  const p=new P({getMarkdownFiles:()=>[file],cachedRead:async()=>'图片 ![[不在库里.png]]\nA 甲\nB 乙\n答案：A'});
+  await p.onload();p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl;
+  assert.match(el.querySelector('.yp-missing-image').textContent,/不在库里\.png/);
+  await new Promise(resolve=>setTimeout(resolve,510));
+  el.key('1');el.key(' ');await p.writing;
+  assert.equal(el.querySelector('.yp-result').children[0].textContent,'答对了');
+  assert.equal(Object.keys(p.stored.models).length,0);
+  p.onunload();
+});

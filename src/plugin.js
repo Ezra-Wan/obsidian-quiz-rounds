@@ -1,5 +1,7 @@
 'use strict';
-const {Plugin,Modal,Notice,Component,MarkdownRenderer}=require('obsidian');
+const obsidian=require('obsidian');
+const {Plugin,Modal,Notice,Component,MarkdownRenderer}=obsidian;
+const {createMediaRenderer}=require('./media');
 const {makeLibrary}=require('./library');
 const {allowed,includesPath,moveScope}=require('./scope');
 const {studyView}=require('./study-view');
@@ -70,7 +72,7 @@ class PracticeModal extends Modal {
       }
       if(markerWarning)new Notice(markerWarning);
       this.unmount=mount(root,banks,store,data=>this.plugin.putProgress(data),skipped,
-        (host,q)=>renderExplanation(this.app,host,q));
+        (host,q)=>renderExplanation(this.app,host,q),createMediaRenderer(this.app,obsidian));
     }catch(error){
       if(!this.closed)root.textContent='打开失败，原题和存档已保留。'+(error.message||'');
     }

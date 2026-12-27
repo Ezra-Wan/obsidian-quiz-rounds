@@ -44,7 +44,7 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       for(const q of entry.questions) if(q?.id)oldOwner.set(q.id,entry.id);
     }
     const entries=[];
-    let skipped=0;
+    let skipped=0,markerWarning;
     for (const file of files) {
       const path=file.path, prev=byPath.get(path);
       let parsed;
@@ -56,12 +56,18 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
         skipped++;continue;
       }
       skipped+=parsed.skipped;
+      const issue=parsed.markerErrors?.[0];
+      if(issue&&!markerWarning)markerWarning=path+' 第 '+issue.line+' 行，'+issue.reason+'。已跳过不完整的区域。';
       const seen=new Set(),questions=[];
       for (const q of parsed.questions){
         if (seen.has(q.id)){skipped++;continue}
         seen.add(q.id);questions.push(q);
       }
-      if(!questions.length)continue;
+      if(!questions.length){
+        // A temporarily empty / unfinished quiz must not lose a renamed bank's ID.
+        if(prev)inactive.push({path,id:prev.id});
+        continue;
+      }
       let id=prev?.id;
       if(!id){
         const inherited=new Set(questions.map(q=>oldOwner.get(q.id)).filter(Boolean));
@@ -82,7 +88,7 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       try{await storage?.save(next);index=next}
       catch{onWarning('题库索引暂时无法保存，仍可从 Markdown 读取。')}
     }
-    return {banks:entries,skipped};
+    return {banks:entries,skipped,...(markerWarning?{markerWarning}:{})};
   }
   function sync() {
     const job=pending.then(refresh,refresh);
@@ -91,7 +97,7 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
   }
   async function all() {
     const [plain,legacy]=await Promise.all([sync(),readBanks(vault)]);
-    return {banks:[...plain.banks,...legacy.banks],skipped:plain.skipped+legacy.skipped};
+    return {...plain,banks:[...plain.banks,...legacy.banks],skipped:plain.skipped+legacy.skipped};
   }
   return {sync,all};
 }

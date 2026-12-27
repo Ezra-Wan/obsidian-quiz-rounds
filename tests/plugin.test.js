@@ -372,3 +372,16 @@ test('无解析的题只显示判分和正确选项，不创建空解析区',asy
   assert.equal(el.querySelector('.yp-explanation'),undefined);
   p.onunload();
 });
+
+test('损坏的 quiz 区域在打开空题库时明确提示，不会回退到区域外的完整题',async()=>{
+  const P=getPlugin(),p=new P({
+    getMarkdownFiles:()=>[{path:'题库/临时.md'}],
+    cachedRead:async()=> '应当忽略？\nA 是\nB 否\n答案：A\n<!-- quiz -->\n区域还没写完'
+  });
+  await p.onload();p.action();await p.dialog.ready;
+  assert.match(p.dialog.contentEl.textContent,/临时\.md 第 5 行/);
+  assert.match(p.dialog.contentEl.textContent,/缺少 <!-- \/quiz -->/);
+  assert.equal(p.dialog.contentEl.querySelector('.yp-stem'),undefined);
+  assert.equal(p.writes.length,0);
+  p.onunload();
+});

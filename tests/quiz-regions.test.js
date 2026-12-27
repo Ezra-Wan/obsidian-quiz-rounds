@@ -1,0 +1,124 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {parseMarkdown}=require('../src/markdown');
+const {makeLibrary}=require('../src/library');
+const {practice}=require('../src/session');
+const start='<!-- quiz -->',end='<!-- /quiz -->';
+const block=(...items)=>[start,...items,end].join('\n');
+const item=title=>title+'\nA 甲\nB 乙\n答案：B';
+const outside=item('区域外的完整题');
+const select=src=>parseMarkdown(src).questions.map(q=>q.stem);
+
+test('区域模式覆盖整篇，包括开头、相邻块之间和结尾的完整题目',()=>{
+  const text=[outside,block(item('第一题'),'解析：第一条','---',item('第二题'),'解析：第二条'),
+    outside,block(item('第三题')),outside].join('\n');
+  const {questions,skipped}=parseMarkdown(text);
+  assert.deepEqual(questions.map(q=>q.stem),['第一题','第二题','第三题']);
+  assert.deepEqual(questions.map(q=>q.explanation),['第一条','第二条','']);
+  assert.equal(skipped,0);
+  assert.deepEqual(select(outside+'\n'+block()+'\n'+outside),[]);
+  assert.deepEqual(select([start,'---',item('题干'),'---',end].join('\n')),['题干']);
+});
+
+test('没有标记时兼容连续题目，显式分隔、题序和标记不影响题目标识',()=>{
+  const a=item('单选'),b='多选\nA 甲\nB 乙\nC 丙\n答案：AC';
+  const original=parseMarkdown(a+'\n'+b);
+  assert.equal(original.questions.length,2);
+  for(const separator of ['\n---\n','\n\n---\n\n','\n***\n','\n___\n']){
+    const note=a+separator+b;
+    assert.deepEqual(parseMarkdown(note),original);
+    assert.deepEqual(parseMarkdown(block(note)),original);
+  }
+  const reordered=parseMarkdown(block(b,'---',a));
+  assert.deepEqual(reordered.questions,[...original.questions].reverse());
+});
+
+test('分隔线和区域边界阻止残缺的题干、选项、答案与解析穿透',()=>{
+  const partial='半道题\nA 甲\nB 乙';
+  for(const [left,right] of [[partial,'答案：A'],['半道题\nA 甲','B 乙\n答案：A']]){
+    for(const text of [left+'\n---\n'+right,block(left,'---',right),block(left)+'\n'+block(right)]){
+      assert.deepEqual(select(text),[]);
+      assert.ok(parseMarkdown(text).skipped>0);
+    }
+  }
+  const {questions}=parseMarkdown(block(item('题一'),'---','解析：不属于题一','---',item('题二'))+'\n解析：区外');
+  assert.deepEqual(questions.map(q=>q.explanation),['','']);
+});
+
+test('多段解析在标记内保留完整，结束标记和下一题前不会吃进无关内容',()=>{
+  const note=[block(item('题一'),'解析：第一段。','','第二段。','- 两行','- 列表','','---',
+    item('题二'),'答案解析：最后一条'), '结束标记后的普通段落',outside].join('\n');
+  const {questions}=parseMarkdown(note);
+  assert.deepEqual(questions.map(q=>q.explanation),['第一段。\n\n第二段。\n- 两行\n- 列表','最后一条']);
+});
+
+test('Windows 换行、BOM、引文、标签大小写和空格不影响边界',()=>{
+  const text=['\uFEFF'+outside,'  <!--QUIZ-->  ','题目','A 甲','B 乙','答案:A','<!--  /quiz   -->',
+    outside,'> <!-- quiz -->','> 第二题','> A 甲','> B 乙','> 答案：B','> <!-- /quiz -->',outside].join('\r\n');
+  assert.deepEqual(select(text),['题目','第二题']);
+});
+
+test('YAML、反引号、波浪线、行内示例与块注释中的标签不会切换识别范围',()=>{
+  const snippet=block(item('示例题'));
+  const ticks='\x60\x60\x60';
+  const note=['---',snippet,'---',ticks+'md',snippet,ticks,'~~~',snippet,'~~~',
+    '说明中提到 \x60<!-- quiz -->\x60 不能截断题库。',
+    '<!--',snippet,'-->','%%',snippet,'%%',item('真正的题')].join('\n');
+  assert.deepEqual(select(note),['真正的题']);
+  const real=[outside,start,item('第一题'),ticks+'md',end,outside,ticks,'---',item('第二题'),end,outside].join('\n');
+  assert.deepEqual(select(real),['第一题','第二题']);
+});
+
+test('成对区域之外出现孤立或嵌套标签不会转回全篇模式，也不误收损坏区域',()=>{
+  const valid=block(item('保留'));
+  for(const [s,line] of [[start+'\n'+outside,1],[outside+'\n'+end,5],[block(block(outside)),2]]){
+    const parsed=parseMarkdown(s);
+    assert.deepEqual(parsed.questions,[]);
+    assert.equal(parsed.markerErrors[0].line,line);
+    assert.equal(parsed.skipped,1);
+    const next=[outside,valid,s].join('\n');
+    assert.deepEqual(select(next),['保留']);
+  }
+  assert.deepEqual(select([end,outside,valid,block(block(outside)),block(item('仍可读'))].join('\n')),['保留','仍可读']);
+});
+
+test('自动索引只留标记内题目，改名后编辑标记途中不重置题库与个人进度',async()=>{
+  let path='题库/混合.md', text=outside+'\n'+item('行星'),saved;
+  const vault={getMarkdownFiles:()=>[{path}],cachedRead:async()=>text};
+  const disk={load:async()=>structuredClone(saved),save:async value=>{saved=structuredClone(value)}};
+  const load=()=>makeLibrary(vault,disk).all();
+  const initial=await load(),original=initial.banks[0].id;
+  path='题库/新名.md';
+  text=[outside,block(item('行星')),outside].join('\n');
+  const scoped=await load(),app=practice(scoped.banks);
+  assert.equal(app.bank.id,original);
+  assert.equal(scoped.banks[0].questions.length,1);
+  assert.equal(JSON.stringify(saved).includes('区域外'),false);
+  app.choose(0);app.confirm();
+  text=text.replace(end,'');
+  const broken=await load();
+  assert.equal(broken.banks.length,0);
+  assert.match(broken.markerWarning,/新名\.md 第 5 行/);
+  assert.deepEqual(saved.entries,[]);
+  text=block(item('行星'));
+  const restored=practice((await load()).banks,structuredClone(app.state));
+  assert.equal(restored.bank.id,original);
+  assert.equal(restored.run.result,'wrong');
+  assert.equal(restored.wrong,1);
+  text=outside+'\n'+item('行星');
+  assert.equal((await load()).banks[0].questions.length,2);
+});
+
+test('大笔记中区域数量增加不改变题序、不串题',()=>{
+  const rows=Array.from({length:1200},(_,i)=>outside+'\n'+block(item('条目'+i),'解析：本条'+i));
+  const parsed=parseMarkdown(rows.join('\n'));
+  assert.equal(parsed.questions.length,1200);
+  assert.equal(parsed.skipped,0);
+  assert.ok(parsed.questions.every((q,i)=>q.stem==='条目'+i&&q.explanation==='本条'+i));
+});
+
+test('混排笔记中题干可用三级标题或 Q 前缀，选择题区外保持原样',()=>{
+  const text=['### 简答题',block(item('### 带标题的选择题'),'---',item('Q：普通选择题')),'Q: 另一道简答'].join('\n');
+  assert.deepEqual(select(text),['带标题的选择题','普通选择题']);
+});

@@ -49,25 +49,26 @@ class PracticeModal extends Modal {
     const root=this.contentEl;
     root.textContent='正在读取题库…';
     try{
-      const [{banks,skipped},store]=await Promise.all([
+      const [{banks,skipped,markerWarning},store]=await Promise.all([
         this.plugin.library.all(),this.plugin.getProgress()
       ]);
       if(this.closed)return;
       this.plugin.study.update(banks,store);
       if(!banks.length){
-        root.textContent='没有找到可练习的题目。右键笔记或文件夹选择「加入学习范围」，也可把 Markdown 放到「题库」文件夹。'+(skipped?' 已跳过 '+skipped+' 项。':'');
+        root.textContent=markerWarning || '没有找到可练习的题目。右键笔记或文件夹选择「加入学习范围」，也可把 Markdown 放到「题库」文件夹。'+(skipped?' 已跳过 '+skipped+' 项。':'');
         return;
       }
       if(this.path){
         const index=banks.findIndex(b=>b.path===this.path);
         if(index<0){
-          root.textContent='这篇笔记里没有可练习的题目，请检查题干、选项和答案。';
+          root.textContent=markerWarning || '这篇笔记里没有可练习的题目，请检查题干、选项和答案。';
           return;
         }
         const [focus]=banks.splice(index,1);
         banks.unshift(focus);
         if(store && store.bank!==focus.id){store.bank=focus.id;store.mode='order'}
       }
+      if(markerWarning)new Notice(markerWarning);
       this.unmount=mount(root,banks,store,data=>this.plugin.putProgress(data),skipped,
         (host,q)=>renderExplanation(this.app,host,q));
     }catch(error){

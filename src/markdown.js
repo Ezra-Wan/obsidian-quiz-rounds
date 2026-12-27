@@ -20,13 +20,65 @@ const explanationLine=/^(?:(?:答案)?解析\s*[:：]|【(?:答案)?解析】\s*
 const divider=/^(?:-{3,}|\*{3,}|_{3,})$/;
 const codeFence=/^(\x60{3,}|~{3,})/;
 
+// Markers are control lines, never substrings of prose or code samples.
+// Mask non-content with null, not a blank line: a partial question may not
+// borrow a choice, an answer or an explanation across a structural boundary.
+const quizTag=/^<!--\s*(\/?)\s*quiz\s*-->$/i;
+function quizRegions(lines) {
+  const ranges=[],errors=[];
+  let yaml=false, fence='',comment='',marked=false,depth=0,start=0,nested=false;
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i];
+    if(i===0 && line==='---')yaml=true;
+    if(yaml){
+      if(i>0 && (line==='---'||line==='...'))yaml=false;
+      lines[i]=null;continue;
+    }
+    if(fence){
+      if(line.length>=fence.length && line.split('').every(ch=>ch===fence[0]))fence='';
+      lines[i]=null;continue;
+    }
+    if(comment){
+      // A literal quiz marker inside a comment example is not its closing line.
+      if(line.includes(comment)&&!quizTag.test(line))comment='';
+      lines[i]=null;continue;
+    }
+    const code=codeFence.exec(line);
+    if(code){fence=code[1];lines[i]=null;continue}
+    const tag=quizTag.exec(line);
+    if(!tag){
+      const open=line.startsWith('<!--')?'<!--':line.startsWith('%%')?'%%':'';
+      if(open){
+        const close=open==='%%'?'%%':'-->';
+        if(!line.includes(close,open.length))comment=close;
+        lines[i]=null;
+      }
+      continue;
+    }
+    marked=true;lines[i]=null;
+    if(!tag[1]){
+      if(depth++===0){start=i;nested=false}
+      else if(!nested){errors.push({line:i+1,reason:'quiz 标记不能嵌套'});nested=true}
+    }else if(!depth){
+      errors.push({line:i+1,reason:'缺少 <!-- quiz -->'});
+    }else if(--depth===0&&!nested){
+      ranges.push([start+1,i]);
+    }
+  }
+  if(depth&&!nested)errors.push({line:start+1,reason:'缺少 <!-- /quiz -->'});
+  // Even a stray closing marker opts out of whole-note recognition.
+  if(!marked)ranges.push([0,lines.length]);
+  return {ranges,marked,errors};
+}
+
 // An explanation may itself compare A. and B. Scan a run of choices only
 // from a possible stem, and accept that boundary only if an answer follows.
-function startsQuestion(lines,n) {
+function startsQuestion(lines,n,end) {
   if (choiceLine.test(lines[n])) return false;
   let count=0;
-  for (let i=n+1;i<lines.length;i++){
+  for (let i=n+1;i<end;i++){
     const line=lines[i];
+    if (line===null) break;
     if (!line) continue;
     if (!choiceLine.test(line)) return count>0 && answerLine.test(line);
     count++;
@@ -34,17 +86,18 @@ function startsQuestion(lines,n) {
   return false;
 }
 
-function readExplanation(raw,lines,start,first) {
+function readExplanation(raw,lines,start,first,end,marked) {
   const parts=first?[first]:[];
   let i=start+1, blank=false;
-  for (;i<lines.length;i++) {
+  for (;i<end;i++) {
     const line=lines[i];
+    if (line===null || divider.test(line))break;
     if (!line){blank=true;continue}
     // Separate unrelated prose after a blank line. Indented and quoted
     // paragraphs explicitly continue the explanation.
-    if (blank && !/^[\s>]/.test(raw[i])) break;
-    if (/^#{1,6}\s+/.test(line) || divider.test(line) || codeFence.test(line) ||
-        answerLine.test(line) || explanationLine.test(line) || startsQuestion(lines,i)) break;
+    if (!marked && blank && !/^[\s>]/.test(raw[i])) break;
+    if ((!marked && /^#{1,6}\s+/.test(line)) ||
+        answerLine.test(line) || explanationLine.test(line) || startsQuestion(lines,i,end)) break;
     if (blank && parts.length) parts.push('');
     blank=false;
     parts.push(raw[i].replace(/^\s*(?:>[ \t]?)+/, '').trimEnd());
@@ -55,7 +108,6 @@ function readExplanation(raw,lines,start,first) {
 function parseMarkdown(text, path='') {
   const questions=[];
   let skipped=0, stem='', id='', options=new Map(), invalid=false, last=null;
-  let fence='', header=false;
   function reset() {
     stem=''; id=''; options=new Map(); invalid=false; last=null;
   }
@@ -87,47 +139,45 @@ function parseMarkdown(text, path='') {
   }
   const raw=text.replace(/^\uFEFF/,'').split(/\r\n?|\n/);
   const lines=raw.map(s=>s.trim().replace(/^(?:>\s*)+/,''));
-  for (let n=0;n<lines.length;n++) {
-    const line=lines[n];
-    if (n===0 && line==='---') {header=true;continue}
-    if (header) { if (line==='---'||line==='...') header=false; continue }
-    if (fence) {
-      if(line.length>=fence.length && line.split('').every(ch=>ch===fence[0])) fence='';
-      continue;
-    }
-    const start=codeFence.exec(line);
-    if (start) { discard(); fence=start[1]; continue }
-    if (!line) continue;
-    if (divider.test(line)) {discard();continue}
-    const answer=answerLine.exec(line);
-    if (answer) {finish(answer[1]);continue}
-    const explanation=explanationLine.exec(line);
-    if (explanation) {
-      if (last) {
-        const block=readExplanation(raw,lines,n,explanation[2]);
-        last.explanation=block.text;
-        n=block.end;
-        last=null;
+  const {ranges,marked,errors}=quizRegions(lines);
+  for(const [start,end] of ranges){
+    for(let n=start;n<end;n++){
+      const line=lines[n];
+      if (line===null || divider.test(line)) {discard();continue}
+      if (!line) continue;
+      const answer=answerLine.exec(line);
+      if (answer) {finish(answer[1]);continue}
+      const explanation=explanationLine.exec(line);
+      if (explanation) {
+        if (last) {
+          const block=readExplanation(raw,lines,n,explanation[2],end,marked);
+          last.explanation=block.text;
+          n=block.end;
+          last=null;
+        }
+        continue;
       }
-      continue;
+      // Inside a quiz, Q: at the start of a question is an optional stem prefix.
+      const prompt=marked&&!options.size&&/^Q[:：]\s*\S/.test(line);
+      const choice=prompt?null:choiceLine.exec(line);
+      if (choice) {
+        const key=choice[1].normalize('NFKC').toUpperCase();
+        const value=choice[2].trim();
+        if (!value || options.has(key)) invalid=true;
+        options.set(key,value);
+        last=null;
+        continue;
+      }
+      // A new stem cannot inherit options from an unfinished question.
+      discard();
+      const plain=(prompt?line.slice(2).trimStart():line).replace(/^#{1,6}\s+/, '').replace(/^\d+\s*[.．、)）]\s*/, '').trim();
+      const tag=/\s+\^([\p{L}\p{N}_-]+)$/u.exec(plain);
+      if (tag) id=tag[1];
+      stem=(tag ? plain.slice(0,tag.index) : plain).trim();
     }
-    const choice=choiceLine.exec(line);
-    if (choice) {
-      const key=choice[1].normalize('NFKC').toUpperCase();
-      const value=choice[2].trim();
-      if (!value || options.has(key)) invalid=true;
-      options.set(key,value);
-      last=null;
-      continue;
-    }
-    // A new stem cannot inherit options from an unfinished question.
     discard();
-    const plain=line.replace(/^#{1,6}\s+/, '').replace(/^\d+\s*[.．、)）]\s*/, '').trim();
-    const tag=/\s+\^([\p{L}\p{N}_-]+)$/u.exec(plain);
-    if (tag) id=tag[1];
-    stem=(tag ? plain.slice(0,tag.index) : plain).trim();
   }
-  discard();
+  if(errors.length)return {questions,skipped:skipped+errors.length,markerErrors:errors};
   return {questions, skipped};
 }
 module.exports={parseMarkdown};

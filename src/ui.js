@@ -82,8 +82,13 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     if(moving){changed(true);startTimer()}
     else draw(true);
   }
+  function returnToCurrent(){
+    if(!app.home())return false;
+    draw(true);
+    return true;
+  }
   function submit(){
-    if(app.home()){draw(true);return}
+    if(returnToCurrent())return;
     if(!app.current())return;
     const moving=!!app.run.result;
     if(!moving && !app.run.unknown && !app.run.selected.length)return;
@@ -131,7 +136,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     const {q,kind}=app.page();
     if(!q)return;
     if(k===' '||e.code==='Space'){
-      if(e.target.closest?.('.yp-tools button,.yp-turn'))return;
+      if(e.target.closest?.('.yp-tools button,.yp-nav button'))return;
       take();if(!e.repeat)submit();return;
     }
     if(kind!=='live')return;
@@ -202,7 +207,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         el(end,'h2','yp-stem','这一轮练完了');
         el(end,'p','yp-endtext','共作答 '+run.seen+' 次，答对 '+run.correct+' 次。');
         const btns=el(end,'div','yp-endbuttons');
-        if(canPrev)button(btns,'yp-link yp-review','回看本轮',()=>flip(-1));
+        if(canPrev)button(btns,'yp-link yp-review','答题记录',()=>flip(-1));
         if(wrong) button(btns,'yp-action','练错题 · '+wrong,()=>open('wrong',bank.id,mode==='wrong'));
         if(mode!=='wrong') button(btns,wrong?'yp-link':'yp-action','再来一轮',()=>open(mode,bank.id,true));
         else button(btns,wrong?'yp-link':'yp-action','回到顺序练习',()=>open('order'));
@@ -211,7 +216,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
       const {keys,unknown:skipKey}=keyset(state.layout,q.options.length);
       const meta=el(body,'div','yp-meta');
       const type=q.multiple?'多选题':q.options.length===2&&q.options.includes('对')?'判断题':'单选题';
-      el(meta,'span','yp-kind',(past?'回看 · ':future?'预览 · ':'')+type);
+      el(meta,'span','yp-kind',type);
       const nav=el(meta,'nav','yp-nav');
       nav.setAttribute('aria-label','翻题');
       function turn(delta,label,enabled){
@@ -220,12 +225,20 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         b.title=label+(delta<0?'（←）':'（→）');
         b.disabled=!enabled;
       }
+      if(browsing){
+        const home=button(nav,'yp-home',null,returnToCurrent);
+        const label=app.current()?'回到当前题':'返回总结';
+        home.setAttribute('aria-label',label);
+        home.setAttribute('aria-keyshortcuts','Space');
+        home.title=label+'（空格）';
+      }
       turn(-1,'上一题',canPrev);
       el(nav,'span','yp-count',(extra?'穿插复习 · ':'')+String(index).padStart(2,'0')+' / '+String(round.total).padStart(2,'0'));
-      turn(1,past&&!app.current()&&index===round.total?'返回总结':future?'预览下一题':kind==='live'&&!result?'预览下一题':kind==='live'&&!extra&&index===round.total?'完成本轮':'下一题',canNext);
+      turn(1,past&&!app.current()&&index===round.total?'返回总结':
+        !browsing&&result&&!extra&&index===round.total?'完成本轮':'下一题',canNext);
       const heading=field(body,'h2','yp-stem',q.stem,'stem');
       heading.setAttribute('aria-live','polite');
-      const list=el(body,'div','yp-choices');
+      const list=el(body,'div','yp-choices'+(browsing?' is-browsing':''));
       q.options.forEach((text,i)=>{
         const picked=selected.includes(i), correct=q.correct.includes(i);
         const mark=result ? (correct?'right':picked?'miss':'') : picked?'picked':'';
@@ -240,10 +253,9 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         }
       });
       const foot=el(body,'div','yp-foot');
-      if(future){
-        el(foot,'span','yp-result','仅预览，不计入进度');
-      }else if(!result){
+      if(!result){
         const forget=button(foot,'yp-forget',null,()=>choose(-1));
+        forget.disabled=browsing;
         forget.setAttribute('aria-pressed',String(unknown));
         el(forget,'kbd','yp-key',skipKey);
         el(forget,'span','','不知道');
@@ -257,10 +269,12 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         if(result!=='correct')el(msg,'span','','正确选项 '+answer);
       }
       const last=!round.extra && round.done+1===round.total;
-      const go=button(foot,'yp-action',null,submit);
-      el(go,'span','',browsing?(app.current()?'返回作答':'返回总结'):result?(last?'完成':'下一题'):'确认答案');
-      el(go,'kbd','yp-space','空格');
-      go.disabled=!browsing&&!result&&!selected.length&&!unknown;
+      if(!past){
+        const go=button(foot,'yp-action',null,submit);
+        el(go,'span','',result?(last?'完成':'下一题'):'确认答案');
+        if(!browsing)el(go,'kbd','yp-space','空格');
+        go.disabled=browsing||(!result&&!selected.length&&!unknown);
+      }
       if(result&&q.explanation?.trim()){
         const section=el(body,'details','yp-explanation');
         section.open=true;
@@ -270,7 +284,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         const note=el(section,'div','yp-note',q.explanation);
         if(renderExplanation)clearExplanation=renderExplanation(note,q);
       }
-      if(mode==='wrong')hint(body,'retire','多次答对后，题目会自动移出错题本。');
+      if(mode==='wrong'&&!browsing)hint(body,'retire','多次答对后，题目会自动移出错题本。');
       else if(hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　空格确认　← → 翻题');
     }
     for(const item of old.values())item.dispose();

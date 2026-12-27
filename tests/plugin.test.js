@@ -356,6 +356,11 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     };
     assert.equal(learn().name,'Learn · 打开学习面板');
     const original=learn();
+    assert.equal(lab.find('sv-title').textContent,'Quiz & Recall');
+    assert.equal(lab.panes[0].view.getDisplayText(),'Quiz & Recall');
+    assert.equal(otherVault.find('sv-title').textContent,'Quiz');
+    assert.equal(lab.find('sv-quiz').querySelector('.sv-kind-name').textContent,'选择题');
+    assert.equal(lab.find('sv-recall').querySelector('.sv-kind-name').textContent,'背诵组');
     assert.equal(icons.marks.size,1);
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(otherVault.ribbons[0].icon,'rounds-learn-mark');
@@ -379,6 +384,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     const [owner,other]=first==='quiz'?[quiz,peer]:[peer,quiz];
     owner.onunload();await nextUpdate();
     assert.notEqual(learn(),original);
+    assert.equal(lab.find('sv-title').textContent,first==='quiz'?'Recall':'Quiz');
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(icons.marks.size,1);
     await original.callback();await learn().callback();
@@ -808,6 +814,48 @@ test('图标库不可用时使用原生入口，仍可打开 Learn',async()=>{
   assert.equal(lab.panes.length,1);
   p.onunload();
 });
+test('整窗外框随学习窗格移动，其他页签和旧停靠位置不留边框',async()=>{
+  const lab=studyWorkspace(),quiz=await lab.start(),leaf=lab.panes[0],v=leaf.view;
+  const classes=()=>{const set=new Set();return {
+    add:(...keys)=>keys.forEach(k=>set.add(k)),remove:(...keys)=>keys.forEach(k=>set.delete(k)),
+    contains:k=>set.has(k)
+  }};
+  const tabs=position=>({classList:classes(),querySelector:()=>null,
+    ownerDocument:{defaultView:{getComputedStyle:()=>({position})}}});
+  const a=tabs('static'),b=tabs('absolute');
+  let parent=a;
+  v.containerEl.closest=selector=>selector==='.workspace-tabs'?parent:null;
+  v.containerEl.getClientRects=()=>[{}];
+  v.onResize();
+  const framed=group=>group.classList.contains('sv-framed');
+  assert.ok(framed(a));assert.ok(a.classList.contains('sv-frame-static'));
+  leaf.parent.activeLeaf={};lab.w.trigger('active-leaf-change');
+  assert.ok(!framed(a));assert.ok(!a.classList.contains('sv-frame-static'));
+  leaf.parent.activeLeaf=leaf;lab.w.trigger('active-leaf-change');assert.ok(framed(a));
+  parent=b;lab.w.trigger('layout-change');
+  assert.ok(!framed(a));assert.ok(framed(b));assert.ok(!b.classList.contains('sv-frame-static'));
+  lab.named('组库').click();assert.ok(framed(b));
+  quiz.onunload();assert.ok(!framed(b));
+});
+test('Learn 图标跟随侧栏折叠和活动页签，点灰底入口会唤回原面板',async()=>{
+  const lab=studyWorkspace(),quiz=await lab.start();
+  const leaf=lab.panes[0],root=leaf.getRoot(),group=leaf.parent;
+  const state=()=>quiz.ribbon.attrs['aria-expanded'];
+  assert.equal(state(),'true');
+  root.collapsed=true;lab.w.trigger('layout-change');
+  assert.equal(state(),'false');
+  assert.equal(quiz.ribbon.attrs['aria-label'],'打开 Learn');
+  lab.w.revealed=null;quiz.ribbon.click();await nextUpdate();
+  assert.equal(lab.w.revealed,leaf);
+  assert.equal(quiz.study.visible,true);
+  root.collapsed=false;group.activeLeaf={};lab.w.trigger('active-leaf-change');
+  assert.equal(state(),'false');
+  group.activeLeaf=leaf;lab.w.trigger('active-leaf-change');
+  assert.equal(state(),'true');
+  assert.equal(quiz.ribbon.attrs['aria-label'],'收起 Learn');
+  assert.equal(lab.panes.length,1);assert.deepEqual(lab.writes,[]);
+  quiz.onunload();
+});
 test('搜索 Learn 打开或唤回原面板，不重复创建、不关闭作答、不重置当前页面',async()=>{
   const lab=studyWorkspace();
   lab.settings.set('study-view:visible:v1',false);
@@ -820,10 +868,10 @@ test('搜索 Learn 打开或唤回原面板，不重复创建、不关闭作答�
   await Promise.all([open(),open(),open()]);
   assert.equal(lab.panes.length,1);
   const leaf=lab.panes[0];
-  assert.equal(leaf.view.getDisplayText(),'Learn');
-  assert.equal(lab.find('sv-title').textContent,'Learn');
+  assert.equal(leaf.view.getDisplayText(),'Quiz');
+  assert.equal(lab.find('sv-title').textContent,'Quiz');
   assert.equal(quiz.ribbon.label,'Learn');assert.equal(quiz.ribbon.icon,'book-open-check');
-  assert.ok(quiz.ribbon.all().some(node=>node.textContent==='Learn'));
+  assert.ok(!quiz.ribbon.all().some(node=>node.textContent==='Learn'));
   let focused=0;
   leaf.view.containerEl.ownerDocument={defaultView:{focus(){focused++}}};
   lab.named('组库').click();lab.w.revealed=null;

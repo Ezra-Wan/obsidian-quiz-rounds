@@ -178,22 +178,37 @@ function studyView(plugin,start,cfg){
     if(active)ui.icon(b,'check');
     return b;
   }
-  function actions(set,ids){
+  function actions(set,ids,track){
     if(set.conflicts.length){
       const b=ui.button(root,'sv-warning',set.conflicts.length+' 道题答案不同，选择来源',()=>{
         previous={from:page,ids};go('resolve');
       });
       ui.icon(b,'chevron-right');
     }
+    const label=set.done&&set.done<set.total?'继续练习':'开始练习';
+    if(track){
+      const bar=ui.operations(track);
+      const count=set.wrong.length;
+      const wrong=ui.symbol(bar,'book-x','错题本',enterWrong,'sv-mistakes');
+      wrong.title='错题本 · '+count+' 道';
+      if(count>9)wrong.classList.add('sv-multi-count');
+      if(count>99)wrong.classList.add('sv-many');
+      if(count>999)wrong.classList.add('sv-thousands');
+      if(!count)wrong.classList.add('sv-empty');
+      ui.el(wrong,'sv-num',String(count),'span');
+      ui.symbol(bar,'play',label,()=>practice(ids),'sv-go sv-primary');
+      return;
+    }
     const bar=ui.el(root,'sv-actions');
-    const launch=ui.button(bar,'sv-primary sv-grow mod-cta',set.done&&set.done<set.total?'继续练习':'开始练习',()=>practice(ids),'play');
+    const launch=ui.button(bar,'sv-primary sv-grow mod-cta',label,()=>practice(ids),'play');
     launch.disabled=!ids.length;
     const wrong=ui.button(bar,'sv-alt sv-mistakes','错题本',enterWrong,'book-x');
     wrong.disabled=!ids.length;
     ui.el(wrong,'sv-num',String(set.wrong.length),'span');
   }
   function home(){
-    const head=ui.section('选择题','list-checks');
+    const head=ui.section('选择题');
+    ui.symbol(head,'sliders-horizontal','选择题设置',()=>area.settings('quiz'),'sv-config');
     const ids=activeIds();
     if(ids.length>1)ui.el(head,'sv-muted',ids.length+' 库','span');
     ui.button(head,'sv-action sv-tail','组库',openGroupsPage,'layers');
@@ -204,8 +219,8 @@ function studyView(plugin,start,cfg){
     }
     const caption=ids.length===1?label(byId(ids[0])):chosen().map(g=>g.name).join(' + ');
     const set=summary(ids);
-    ui.progress(caption,set.done,set.total,()=>go('banks'),caption+' · 切换题库');
-    actions(set,ids);
+    const track=ui.progress(caption,set.done,set.total,()=>go('banks'),caption+' · 切换题库');
+    actions(set,ids,track);
   }
   function picker(){
     for(const b of banks){

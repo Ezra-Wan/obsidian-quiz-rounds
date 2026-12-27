@@ -142,7 +142,7 @@ function studyView(plugin,start,cfg){
   function resolve(request,list,store){
     const set=catalog(list).join(request.ids,store?.stats||{},request.answers);
     if(set.missing)throw Error('部分题库已变更，请重新选择。');
-    if(set.conflicts.length)throw Error('题库存在新的答案冲突，请回到学习区选择来源。');
+    if(set.conflicts.length)throw Error('题库存在新的答案冲突，请回到 Learn 选择来源。');
     let {questions,id,name}=set;
     if(request.focus){
       questions=set.wrong.filter(q=>q.id===request.focus);
@@ -449,7 +449,7 @@ function studyView(plugin,start,cfg){
   area=joinStudyArea(plugin,api,{
     id:'quiz',order:1,name:()=> '选择题',visible:()=>visible,toggle,mount,preferences
   });
-  plugin.addCommand({id:'toggle-study-view',name:'切换学习区',callback:toggle});
+  plugin.addCommand({id:'toggle-study-view',name:'切换学习面板',callback:toggle});
   function launch(){
     const ids=activeIds();
     if(!visible)toggle();

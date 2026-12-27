@@ -45,7 +45,7 @@ class PracticeModal extends Modal {
     this.plugin=plugin;
     this.request=request;
     this.modalEl.classList.add('yp-modal');
-    this.modalEl.setAttribute('aria-label','DEV-04');
+    this.modalEl.setAttribute('aria-label','Quiz Rounds · 刷选择题');
   }
   async onOpen(){
     this.closed=false;
@@ -66,7 +66,7 @@ class PracticeModal extends Modal {
       // A command can run before initial indexing. Resolve the now-current
       // selection here too, so a cold launch never bypasses answer conflicts.
       const request=this.request||this.plugin.study.currentRequest();
-      if(!request.ids.length){root.textContent='请在学习区选择要练习的题库。';return}
+      if(!request.ids.length){root.textContent='请在 Learn 中选择要练习的题库。';return}
       const view=this.plugin.study.resolve(request,banks,data);
       data.bank=view.id;data.mode=request.mode;
       if(cfg.layout)data.layout=cfg.layout;
@@ -166,7 +166,7 @@ module.exports=class PracticePlugin extends Plugin {
     this.saveScope();
     this.study.render();
     this.schedule(0);
-    if(value && !this.study.visible)new Notice('已加入学习范围。点击左侧「学习」展开。');
+    if(value && !this.study.visible)new Notice('已加入学习范围。点击左侧 Learn 展开。');
   }
   renameScope(before,after){
     if(!Object.keys(this.rules).some(k=>k===before||k.startsWith(before+'/')))return;
@@ -192,7 +192,7 @@ module.exports=class PracticePlugin extends Plugin {
     this.latest=data;
     if(graded&&!this.disposed)this.study.update(null,data);
     const job=this.writing.then(()=>this.saveData(data));
-    this.writing=job.catch(()=>{new Notice('DEV-04 进度未能保存，请检查存储空间。')});
+    this.writing=job.catch(()=>{new Notice('Quiz Rounds 进度未能保存，请检查存储空间。')});
     return job;
   }
   onunload(){

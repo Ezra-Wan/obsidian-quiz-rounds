@@ -42,7 +42,7 @@ function studySurface(plugin,api,primary){
   const doc=w?.containerEl?.ownerDocument||globalThis.document;
   const t=(zh,en)=>primary.language?.()==='en'?en:zh;
   const ordered=()=>[...parts.values()].sort((a,b)=>a.order-b.order);
-  const title=()=>t('学习区','Study');
+  const title=()=> 'Learn';
   const changedSize=()=>{if(view?.contentEl)view.contentEl.style.setProperty('--sv-size',fontSize+'px')};
   let dead=false,ready=false,view=null,tab,operation=Promise.resolve(),closeTimer;
   let alternative=null,watch,requested=false;
@@ -158,17 +158,36 @@ function studySurface(plugin,api,primary){
       }
     }
     if(leaf.isDeferred&&leaf.loadIfDeferred)await leaf.loadIfDeferred();
-    if(force)await w.revealLeaf?.(leaf);
+    if(force){
+      await w.revealLeaf?.(leaf);
+      if(dead||!primary.visible())return;
+      // A background popout may already have this leaf selected.
+      const win=leaf.view?.containerEl?.ownerDocument?.defaultView;
+      if(win&&win!==doc?.defaultView&&!win.closed)win.focus?.();
+    }
     if(dead)return;
     for(const old of existing)if(old!==leaf&&old.view?.getViewType?.()===type)old.detach();
     if(force)remember(leaf);
   }
   function schedule(where,force=false){
     operation=operation.then(()=>show(where,force)).catch(()=>{
-      if(!dead&&Notice)new Notice(t('学习区未能打开，请点左侧「学习」重试。','Could not open Study. Use the Study button to try again.'));
+      if(!dead&&Notice)new Notice(t('未能打开面板，请点左侧 Learn 重试。','Could not open the panel. Click Learn to try again.'));
     });
     return operation;
   }
+  // Only the workspace owner registers this command. Unlike the ribbon,
+  // repeated palette invocations reveal the same pane and never hide it.
+  function openLearn(){
+    if(dead)return;
+    if(!primary.visible()){
+      primary.toggle(); // sync() will schedule exactly one reveal.
+      return operation;
+    }
+    return schedule(null,true);
+  }
+  plugin.addCommand?.({
+    id:'open-learn',name:t('Learn · 打开学习面板','Learn · Open study panel'),callback:openLearn
+  });
   function activate(){
     if(dead)return;
     const current=leaves()[0];
@@ -193,11 +212,13 @@ function studySurface(plugin,api,primary){
   }
 
   // The left launcher remains available even when all study controls are off.
-  const ribbon=plugin.addRibbonIcon?.('book-open-check',title(),activate);
+  // Temporary built-in artwork until the Rounds mark is approved.
+  const launcherIcon='book-open-check';
+  const ribbon=plugin.addRibbonIcon?.(launcherIcon,title(),activate);
   if(ribbon){
     ribbon.classList.add('sv-launcher');
     ribbon.setAttribute('role','button');ribbon.tabIndex=0;
-    elem(ribbon,'span','sv-launcher-text',t('学习','Study'));
+    elem(ribbon,'span','sv-launcher-text',title());
     ribbon.onkeydown=e=>{
       if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();e.stopPropagation();activate()}
     };
@@ -210,7 +231,7 @@ function studySurface(plugin,api,primary){
     if(!node)return;
     const state=primary.visible();
     node.setAttribute('aria-expanded',String(state));
-    node.setAttribute('aria-label',state?t('收起学习区','Hide Study'):t('打开学习区','Open Study'));
+    node.setAttribute('aria-label',state?t('收起 Learn','Hide Learn'):t('打开 Learn','Open Learn'));
     node.style?.setProperty?.('--sv-icon-size',size+'px');
     if(color){
       const [r,g,b]=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);
@@ -229,8 +250,8 @@ function studySurface(plugin,api,primary){
       ribbon.getBoundingClientRect?.().width===0;
     if(missing){
       if(!alternative){
-        alternative=button(doc.body,'sv-launcher sv-fallback',title(),activate,'book-open-check');
-        if(setIcon)elem(alternative,'span','sv-launcher-text',t('学习','Study'));
+        alternative=button(doc.body,'sv-launcher sv-fallback',title(),activate,launcherIcon);
+        if(setIcon)elem(alternative,'span','sv-launcher-text',title());
       }
       decorate(alternative);
     }else{alternative?.remove();alternative=null}
@@ -238,10 +259,10 @@ function studySurface(plugin,api,primary){
   function lookSettings(root){
     const box=elem(root,'section','sv-look');
     const head=elem(box,'div','sv-pref-line');
-    elem(head,'h3','',t('学习按钮','Study button'));
+    elem(head,'h3','',t('Learn 按钮','Learn button'));
     const row=elem(box,'div','sv-pref-line');
     const preview=elem(row,'div','sv-launcher sv-preview');
-    setIcon?.(preview,'book-open-check');elem(preview,'span','sv-launcher-text',t('学习','Study'));
+    setIcon?.(preview,launcherIcon);elem(preview,'span','sv-launcher-text',title());
     const sizes=elem(row,'div','sv-segments');
     const buttons=[[16,t('小','S')],[19,t('中','M')],[22,t('大','L')]].map(([n,name])=>
       [n,button(sizes,'sv-segment',name,()=>{size=n;apply(true)})]);
@@ -253,7 +274,7 @@ function studySurface(plugin,api,primary){
       decorate(preview);launcher();
       changedSize();if(save)pref('look',{size,color,fontSize});
     };
-    const font=elem(box,'label','sv-pref-line',t('学习区字号','Study font size'));
+    const font=elem(box,'label','sv-pref-line',t('面板字号','Panel font size'));
     const select=elem(font,'select','dropdown');
     for(const n of [13,14,15,16])elem(select,'option','',n+' px').value=String(n);
     select.value=String(fontSize);
@@ -268,7 +289,7 @@ function studySurface(plugin,api,primary){
       constructor(leaf){super(leaf);this.canDropAnywhere=true;this.childrenByPart=new Map()}
       getViewType(){return type}
       getDisplayText(){return title()}
-      getIcon(){return 'book-open-check'}
+      getIcon(){return launcherIcon}
       async onOpen(){
         if(dead)return;
         clearTimeout(closeTimer);
@@ -281,9 +302,9 @@ function studySurface(plugin,api,primary){
         this.backButton=button(head,'sv-icon sv-back',t('返回','Back'),()=>this.route?.back?.(),'arrow-left');
         this.backButton.hidden=true;
         this.heading=elem(head,'strong','sv-title',title());
-        if(Menu)button(head,'sv-icon sv-move',t('移动学习区','Move Study'),moveMenu,'panels-top-left');
-        button(head,'sv-icon sv-settings',t('学习区设置','Study settings'),()=>settings(),'settings');
-        button(head,'sv-icon sv-fold',t('收起学习区','Hide Study'),()=>{
+        if(Menu)button(head,'sv-icon sv-move',t('移动 Learn','Move Learn'),moveMenu,'panels-top-left');
+        button(head,'sv-icon sv-settings',t('Learn 设置','Learn settings'),()=>settings(),'settings');
+        button(head,'sv-icon sv-fold',t('收起 Learn','Hide Learn'),()=>{
           if(primary.visible())primary.toggle();
         },'chevron-down');
         this.body=elem(root,'div','sv-sections');
@@ -337,7 +358,7 @@ function studySurface(plugin,api,primary){
   if(PluginSettingTab&&plugin.addSettingTab){
     class AreaSettings extends PluginSettingTab{
       constructor(){
-        super(app,plugin);this.name=title();this.icon='book-open-check';
+        super(app,plugin);this.name=title();this.icon=launcherIcon;
         this.mounted=new Map();this.pages=new Map();
       }
       display(){
@@ -401,7 +422,7 @@ function studySurface(plugin,api,primary){
         return;
       }
     }catch{/* The native settings list is still reachable. */}
-    if(Notice)new Notice(t('请从 Obsidian 设置中打开「学习区」。','Open Study in Obsidian settings.'));
+    if(Notice)new Notice(t('请从 Obsidian 设置中打开 Learn。','Open Learn in Obsidian settings.'));
   }
   function refresh(){
     view?.reconcile();tab?.reconcile();launcher();
@@ -433,6 +454,7 @@ function studySurface(plugin,api,primary){
     remove(p){if(parts.get(p.id)===p){parts.delete(p.id);refresh()}},
     destroy(){
       dead=true;clearTimeout(closeTimer);watch?.disconnect();
+      plugin.removeCommand?.('open-learn');
       alternative?.remove();ribbon?.remove?.();
       parts.clear();view?.reconcile();tab?.hide();
       for(const leaf of leaves().slice())if(leaf.view?.getViewType?.()===type)leaf.detach();

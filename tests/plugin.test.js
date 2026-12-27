@@ -194,11 +194,19 @@ function studyWorkspace(){
       getMarkdownFiles:()=>[...notes.keys()],
       cachedRead:async f=>{reads.push(f.path);return notes.get(f)},
       adapter:{exists:async k=>disk.has(k),read:async k=>disk.get(k),write:async(k,v)=>disk.set(k,v)}}};
+  const palette=new Map();
   function wire(p,id){
     Object.assign(p,{manifest:{id},app,registerEvent(){},
+      addCommand(config){
+        palette.set(id+':'+config.id,config);
+        (this.commands??={})[config.id]=config.callback;
+        return config;
+      },
+      removeCommand(key){palette.delete(id+':'+key)},
       registerView(type,factory){factories.set(type,factory)},
       addRibbonIcon(icon,name,click){
         const button=new Element();button.onclick=click;this.ribbon=button;
+        button.label=name;button.icon=icon;
         button.remove=()=>{const i=ribbons.indexOf(button);if(i>=0)ribbons.splice(i,1)};
         ribbons.push(button);return button;
       },
@@ -230,7 +238,7 @@ function studyWorkspace(){
   function focus(note){active=note.file;w.trigger('file-open',active)}
   const find=cls=>root()?.querySelector('.'+cls);
   const named=name=>root()?.all().find(e=>e.attrs['aria-label']===name||e.tag==='button'&&e.children.some(n=>n.textContent===name));
-  return {start,w,events,disk,scope,addNote,app,settings,reads,writes,panes,wire,ribbons,tabs,find,root,focus,named};
+  return {palette,start,w,events,disk,scope,addNote,app,settings,reads,writes,panes,wire,ribbons,tabs,find,root,focus,named};
 }
 const nextUpdate=()=>new Promise(resolve=>setTimeout(resolve,15));
 
@@ -317,7 +325,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
     Object.assign(peer,{document:doc,guideLang:'zh',guideBlocks:new Set(),idx:new Map(),items:[{members:[1],qs:[{key:'q1'},{key:'q2'}]}],
       obs:{disconnect(){},observe(){}},s:{marks:{q1:2},skip:{},sections:{},decks:[{id:1,name:'随手背'}],options:{}},
-      addCommand(){},targets:new WeakMap()});
+      targets:new WeakMap()});
     const changes=[];lab.w.on('study-view:change-v1',value=>changes.push(value));
     const isolated=await otherVault.start();
     if(first==='recall')peer.registerStudyView();
@@ -325,6 +333,12 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     if(first==='quiz')peer.registerStudyView();
     await nextUpdate();
     assert.equal(lab.ribbons.length,1);assert.equal(lab.tabs.length,1);
+    const learn=()=>{
+      const hits=[...lab.palette.values()].filter(c=>/learn/i.test(c.name));
+      assert.equal(hits.length,1);return hits[0];
+    };
+    assert.equal(learn().name,'Learn · 打开学习面板');
+    const original=learn();
     assert.equal(lab.panes.length,1);assert.equal(peer.studyVisible,true);
     assert.equal(note.host.children.length,1);
     assert.ok(lab.find('sv-quiz'));assert.ok(lab.find('sv-recall'));
@@ -336,18 +350,24 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(peer.studyVisible,false);assert.equal(quiz.study.visible,false);
     assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,0);
     assert.equal(isolated.study.visible,true);
-    lab.ribbons[0].click();await nextUpdate();
+    await learn().callback();
+    await learn().callback();
+    assert.equal(lab.w.revealed,lab.panes[0]);
     assert.equal(quiz.study.visible,true);assert.equal(lab.panes.length,1);
     assert.deepEqual(changes,[false,true]);assert.deepEqual(lab.writes,changes);
     assert.equal(quiz.writes.length,0);assert.deepEqual(peer.s.marks,{q1:2});
     const [owner,other]=first==='quiz'?[quiz,peer]:[peer,quiz];
     owner.onunload();await nextUpdate();
+    assert.notEqual(learn(),original);
+    await original.callback();await learn().callback();
+    assert.deepEqual(changes,[false,true]);
     assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
     assert.ok(lab.find(first==='quiz'?'sv-recall':'sv-quiz'));
     assert.equal(lab.find(first==='quiz'?'sv-quiz':'sv-recall'),undefined);
     lab.ribbons[0].click();await nextUpdate();
     assert.equal(lab.panes.length,0);assert.deepEqual(changes,[false,true,false]);
     other.onunload();isolated.onunload();assert.equal(lab.ribbons.length,0);
+    assert.ok(![...lab.palette.values()].some(c=>/learn/i.test(c.name)));
   });
 }
 
@@ -587,7 +607,7 @@ test('打包版设置齿轮能打开原生设置，个性化和题库偏好分�
   const p=await lab.start();
   lab.find('sv-settings').click();await nextUpdate();
   const tab=lab.app.setting.activeTab;
-  assert.equal(tab.name,'学习区');assert.equal(tab.page,'quiz');
+  assert.equal(tab.name,'Learn');assert.equal(tab.page,'quiz');
   const layout=tab.containerEl.all().find(n=>n.attrs['aria-label']==='选项快捷键');
   layout.value='QWER';layout.onchange();await p.groupWrites;
   assert.equal(JSON.parse(lab.disk.get(groupFile)).layout,'QWER');
@@ -639,7 +659,7 @@ if(process.env.STUDY_DEMO_VAULT&&process.env.RECALL_ROUNDS_ENTRY){
       setEphemeralState:({line})=>{w.jumped=line},editor:{setCursor(){},scrollIntoView(){}}});
     const peer=lab.wire(new mod.exports(),'xigai-mirror');
     Object.assign(peer,{async loadData(){return structuredClone(config)},async saveData(s){this.localCopy=s},
-      registerDomEvent(){},addCommand(){}});
+      registerDomEvent(){}});
     await peer.onload();
     const quiz=await lab.start();await nextUpdate();
     assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
@@ -692,4 +712,42 @@ test('宿主不允许弹出窗口时，学习区仍能从左侧打开',async()=>
   assert.equal(lab.panes.length,1);assert.equal(lab.panes[0].getRoot(),lab.w.leftSplit);
   assert.equal(lab.ribbons.length,1);assert.ok(lab.named('添加题库'));
   p.onunload();
+});
+
+test('搜索 Learn 打开或唤回原面板，不重复创建、不关闭作答、不重置当前页面',async()=>{
+  const lab=studyWorkspace();
+  lab.settings.set('study-view:visible:v1',false);
+  lab.addNote('题库/甲.md','选择？\nA 是\nB 否\n答案：A');
+  const quiz=await lab.start();
+  assert.equal(lab.panes.length,0);
+  const commands=[...lab.palette.values()].filter(c=>c.name.toLowerCase().includes('learn'));
+  assert.equal(commands.length,1);
+  const open=commands[0].callback;
+  await Promise.all([open(),open(),open()]);
+  assert.equal(lab.panes.length,1);
+  const leaf=lab.panes[0];
+  assert.equal(leaf.view.getDisplayText(),'Learn');
+  assert.equal(lab.find('sv-title').textContent,'Learn');
+  assert.equal(quiz.ribbon.label,'Learn');assert.equal(quiz.ribbon.icon,'book-open-check');
+  assert.ok(quiz.ribbon.all().some(node=>node.textContent==='Learn'));
+  let focused=0;
+  leaf.view.containerEl.ownerDocument={defaultView:{focus(){focused++}}};
+  lab.named('组库').click();lab.w.revealed=null;
+  await open();assert.equal(focused,1);assert.equal(lab.w.revealed,leaf);
+  assert.equal(lab.find('sv-title').textContent,'组库');
+  lab.find('sv-back').click();lab.named('开始练习').click();await quiz.dialog.ready;
+  const modal=quiz.dialog;modal.contentEl.key('2');
+  await open();assert.equal(quiz.dialog,modal);
+  assert.equal(modal.contentEl.querySelector('.yp-choices').children[1].attrs['aria-pressed'],'true');
+  assert.deepEqual(lab.writes,[true]);assert.equal(lab.panes.length,1);
+  modal.close();await quiz.writing;quiz.ribbon.click();await nextUpdate();
+  assert.equal(lab.panes.length,0);assert.deepEqual(lab.writes,[true,false]);
+  quiz.onunload();await open();
+  assert.equal(lab.panes.length,0);
+});
+test('选择题的显示名已更新，原安装目录和插件 ID 保持不变',()=>{
+  const manifest=JSON.parse(fs.readFileSync(path.join(release,'manifest.json'),'utf8'));
+  assert.equal(manifest.name,'Quiz Rounds · 刷选择题');
+  assert.equal(manifest.id,'yiji-practice');
+  assert.match(manifest.description,/Obsidian 背题/);
 });

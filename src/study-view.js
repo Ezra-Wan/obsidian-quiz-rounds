@@ -489,6 +489,7 @@ function studyView(plugin,start,cfg){
   }
   return {
     update,render,resolve,currentRequest,hints,launch,toggle,config:cfg,
+    keyboardLayout:()=>cfg.layout||progress?.layout||'1234',
     get visible(){return visible},
     dispose(){area.dispose();answers.clear();banks=[]}
   };

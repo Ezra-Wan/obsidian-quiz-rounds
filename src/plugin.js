@@ -7,6 +7,7 @@ const {allowed,includesPath,moveScope}=require('./scope');
 const {studyView}=require('./study-view');
 const {preferences}=require('./collections');
 const {mount}=require('./ui');
+const {registerQuizGuide}=require('./guide');
 
 function jsonFile(adapter,path){
   return {
@@ -126,6 +127,7 @@ module.exports=class PracticePlugin extends Plugin {
       this.dialog.open();
     };
     this.study=studyView(this,start,cfg);
+    registerQuizGuide(this);
     this.addCommand({id:'practice',name:'开始刷题',callback:()=>this.study.launch()});
     w?.onLayoutReady?.(()=>{
       if(this.disposed)return;

@@ -207,8 +207,7 @@ function studyView(plugin,start,cfg){
     ui.el(wrong,'sv-num',String(set.wrong.length),'span');
   }
   function home(){
-    const head=ui.section('选择题');
-    ui.symbol(head,'sliders-horizontal','选择题设置',()=>area.settings('quiz'),'sv-config');
+    const head=ui.section('选择题','list-checks');
     const ids=activeIds();
     if(ids.length>1)ui.el(head,'sv-muted',ids.length+' 库','span');
     ui.button(head,'sv-action sv-tail','组库',openGroupsPage,'layers');

@@ -162,7 +162,7 @@ function iconLibrary(){
     },
     removeIcon(id){marks.delete(id);removed.push(id)},
     setIcon(el,id){
-      if(!marks.has(id))return;
+      if(!marks.has(id)&&!['list-checks','book-open'].includes(id))return;
       const svg=new Element('svg');svg.icon=id;el.appendChild(svg);
     }
   };
@@ -361,6 +361,15 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(otherVault.find('sv-title').textContent,'Quiz');
     assert.equal(lab.find('sv-quiz').querySelector('.sv-kind-name').textContent,'选择题');
     assert.equal(lab.find('sv-recall').querySelector('.sv-kind-name').textContent,'背诵组');
+    assert.equal(lab.find('sv-config'),undefined);
+    assert.equal(lab.panes[0].view.contentEl.all().filter(x=>x.className?.split(' ').includes('sv-settings')).length,1);
+    for(const [kind,id] of [['quiz','list-checks'],['recall','book-open']]){
+      const head=lab.find('sv-'+kind).querySelector('.sv-kind');
+      const mark=head.children[0];
+      assert.equal(mark.tag,'span');assert.equal(mark.attrs['aria-hidden'],'true');
+      assert.equal(mark.children[0].icon,id);
+      assert.deepEqual(head.children.filter(node=>node.tag==='button').map(b=>b.className),['sv-action sv-tail']);
+    }
     assert.equal(icons.marks.size,1);
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(otherVault.ribbons[0].icon,'rounds-learn-mark');

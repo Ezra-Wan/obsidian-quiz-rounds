@@ -814,28 +814,29 @@ test('图标库不可用时使用原生入口，仍可打开 Learn',async()=>{
   assert.equal(lab.panes.length,1);
   p.onunload();
 });
-test('整窗外框随学习窗格移动，其他页签和旧停靠位置不留边框',async()=>{
+test('移动学习区只移交原生标题栏，不装饰工作区的外边界',async()=>{
   const lab=studyWorkspace(),quiz=await lab.start(),leaf=lab.panes[0],v=leaf.view;
-  const classes=()=>{const set=new Set();return {
-    add:(...keys)=>keys.forEach(k=>set.add(k)),remove:(...keys)=>keys.forEach(k=>set.delete(k)),
-    contains:k=>set.has(k)
-  }};
-  const tabs=position=>({classList:classes(),querySelector:()=>null,
-    ownerDocument:{defaultView:{getComputedStyle:()=>({position})}}});
-  const a=tabs('static'),b=tabs('absolute');
+  const tabs=()=>{
+    const group=new Element(),bar=new Element(),button=new Element(),inner=new Element();
+    group.querySelector=s=>s.endsWith('.workspace-tab-header-container')?bar:null;
+    bar.querySelectorAll=()=>[button];bar.getClientRects=()=>[{}];
+    button.querySelector=()=>inner;inner.querySelector=()=>new Element('svg');
+    return {group,bar};
+  };
+  const a=tabs(),b=tabs();
   let parent=a;
-  v.containerEl.closest=selector=>selector==='.workspace-tabs'?parent:null;
-  v.containerEl.getClientRects=()=>[{}];
+  v.containerEl.closest=selector=>selector==='.workspace-tabs'?parent.group:null;
   v.onResize();
-  const framed=group=>group.classList.contains('sv-framed');
-  assert.ok(framed(a));assert.ok(a.classList.contains('sv-frame-static'));
-  leaf.parent.activeLeaf={};lab.w.trigger('active-leaf-change');
-  assert.ok(!framed(a));assert.ok(!a.classList.contains('sv-frame-static'));
-  leaf.parent.activeLeaf=leaf;lab.w.trigger('active-leaf-change');assert.ok(framed(a));
+  assert.equal(v.head.hidden,true);assert.equal(v.tools.parentElement,a.bar);
+  assert.equal(v.caption.textContent,'Quiz');assert.ok(!a.group.className);
   parent=b;lab.w.trigger('layout-change');
-  assert.ok(!framed(a));assert.ok(framed(b));assert.ok(!b.classList.contains('sv-frame-static'));
-  lab.named('组库').click();assert.ok(framed(b));
-  quiz.onunload();assert.ok(!framed(b));
+  assert.equal(v.tools.parentElement,b.bar);assert.ok(!b.group.className);
+  lab.named('组库').click();
+  assert.equal(v.head.hidden,false);assert.equal(v.tools.parentElement,v.head);
+  lab.find('sv-back').click();assert.equal(v.tools.parentElement,b.bar);
+  leaf.parent.children.push({});lab.w.trigger('layout-change');
+  assert.equal(v.head.hidden,false);assert.equal(v.tools.parentElement,v.head);
+  quiz.onunload();
 });
 test('Learn 图标跟随侧栏折叠和活动页签，点灰底入口会唤回原面板',async()=>{
   const lab=studyWorkspace(),quiz=await lab.start();

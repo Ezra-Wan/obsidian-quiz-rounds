@@ -71,10 +71,17 @@ function createMediaRenderer(app,api){
     const doc=host.ownerDocument,jobs=[],cleanup=[];
     let active=true;
     host.replaceChildren();
-    for(const part of parts){
+    for(const [i,part] of parts.entries()){
       const node=doc.createElement('span');
       host.appendChild(node);
-      if(part.type==='text'){node.textContent=part.raw;continue}
+      if(part.type==='text'){
+        // The display element already supplies a line break on both sides.
+        let plain=part.raw;
+        if(parts[i-1]?.display)plain=plain.replace(/^[ \t]*\r?\n/,'');
+        if(parts[i+1]?.display)plain=plain.replace(/\r?\n[ \t]*$/,'');
+        node.textContent=plain;
+        continue;
+      }
       if(part.type==='math'){
         node.className=part.display?'yp-math yp-display':'yp-math';
         node.textContent=part.raw;

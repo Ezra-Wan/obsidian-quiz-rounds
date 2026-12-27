@@ -126,3 +126,16 @@ test('题干的图或公式后还能接追问，固定题号与编号边界仍�
   }
   assert.deepEqual(mediaParts('$$x$'),[{type:'text',raw:'$$x$'}]);
 });
+
+test('块公式自带分行，前后不多出空白行，行内公式旁仍照原文换行',async()=>{
+  const host=node();
+  const render=createMediaRenderer({}, {renderMath:node});
+  const original='已知\n$$\nx^2=4\n$$\n求 $x$。\n可多选。';
+  const job=render(host,original,source);
+  assert.equal(await job.ready,true);
+  assert.equal(host.children[0].textContent,'已知');
+  assert.equal(host.children[2].textContent,'求 ');
+  assert.equal(host.children[4].textContent,'。\n可多选。');
+  assert.equal(mediaParts(original).map(p=>p.raw).join(''),original);
+  job.dispose();
+});

@@ -2,12 +2,16 @@
 
 Obsidian 背题插件。在 Markdown 笔记里练单选和多选，跨章节组库，穿插复习错题。桌面端使用。插件 ID 和安装目录仍是 `yiji-practice`，保留原有作答记录。
 
+当前仓库提供开发源码，尚未发布安装包。需要配合背大题时，请使用 [Recall Rounds 的 develop 分支](https://github.com/Ezra-Wan/obsidian-recall-rounds/tree/develop)。两个插件可以独立安装。
+
 ## 入口
+
+在项目目录用 Node.js 24 运行 `node build.js`，即可生成下方的 `dist/` 目录。构建不需要联网或安装依赖。
 
 - 双击 `dist/DEV-04.html` 可以离线试刷四道题。预览文件保留旧路径以便继续使用原来的浏览器记录。预览页有自己的配色，插件在 Obsidian 中使用当前主题的背景和强调色。网页使用浏览器本地存储，独立于 Obsidian 的记录。
 - 可安装的插件在 `dist/yiji-practice/`，包含 main.js、manifest.json、styles.css。要在某个库使用时，把整个目录放进该库的 `.obsidian/plugins/`，由使用者决定何时启用。升级时只替换上述三个程序文件，保留其他文件。
-- 在 Obsidian 按 `Ctrl + P`，搜 `Learn`，执行「Learn · 打开学习面板」，再点进度条右边的三角形按钮。再次执行会唤回同一个面板。也可以搜索「开始刷题」。验收样本在 `知识库/联动验收库`。
-- 源码不需要联网或安装依赖。在本项目目录使用 Node.js 24 运行 `node build.js` 后执行 `node --test --test-isolation=none tests/*.test.js`。可用 `node simulate.js` 重现调度模拟，输出 CSV。
+- 在 Obsidian 按 `Ctrl + P`，搜 `Learn`，执行「Learn · 打开学习面板」，再点进度条右边的三角形按钮。再次执行会唤回同一个面板。也可以搜索「开始刷题」。
+- 构建后可运行测试命令 `node --test --test-isolation=none tests/*.test.js`。可用 `node simulate.js` 重现调度模拟，输出 CSV。
 
 ## Learn
 
@@ -141,10 +145,10 @@ Obsidian 版将解析交给原生 Markdown 渲染器，按题库笔记的路径�
 
 ## 联动回归测试
 
-默认测试只依赖本仓库。在 PowerShell 中可显式指定另一份本地测试代码，同时验证两种启动顺序。测试用内存模拟 Obsidian 的工作区、命令与存档，插件运行时无需这个路径。
+默认测试只依赖本仓库。将 Recall Rounds 的 `develop` 分支克隆到同级目录 `obsidian-recall-rounds` 后，可在 PowerShell 中验证两种启动顺序。测试用内存模拟 Obsidian 的工作区、命令与存档，插件运行时无需这个路径。
 
 ```powershell
 node.exe build.js
-$env:RECALL_ROUNDS_ENTRY = (Resolve-Path '..\recall-rounds\main.js').Path
+$env:RECALL_ROUNDS_ENTRY = (Resolve-Path '..\obsidian-recall-rounds\main.js').Path
 node.exe --test --test-isolation=none tests/*.test.js
 ```

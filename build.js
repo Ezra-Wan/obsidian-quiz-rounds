@@ -17,7 +17,7 @@ function bundle(names) {
 const shared=['engine','latency','session','ui'];
 write('yiji-practice/manifest.json',read('manifest.json'));
 write('yiji-practice/styles.css',read('styles.css'));
-write('yiji-practice/main.js',"'use strict';\n"+bundle([...shared,'bank','markdown','library','plugin'])+"module.exports=load('./plugin');\n");
+write('yiji-practice/main.js',"'use strict';\n"+bundle([...shared,'bank','markdown','scope','library','plugin'])+"module.exports=load('./plugin');\n");
 const sample=JSON.parse(read('demo.json'));
 const html=read('preview.html').replace('/* STYLE */',()=>read('styles.css')).replace('/* APP */',()=>bundle(shared))
   .replace('/* DEMO */',()=>JSON.stringify(sample).replace(/</g,'\\u003c'));

@@ -1,15 +1,15 @@
 'use strict';
 const {parseMarkdown}=require('./markdown');
 const {readBanks}=require('./bank');
+const {allowed,includesPath}=require('./scope');
 
 function eligible(path) {
-  if (!path || /(^|\/)(?:\.|归档\/|易记题库\/)/.test(path)) return false;
-  return /^(?:题库\/.+|.+\.题库)\.md$/i.test(path);
+  return includesPath(path) && /\.md$/i.test(path);
 }
 
 // Catalog is a disposable, local index of explicitly designated files. Learning
 // records stay in data.json, independently of the order of files and questions.
-function makeLibrary(vault, storage, onWarning=()=>{}) {
+function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
   let index = null;
   const version=1;
   let pending=Promise.resolve();
@@ -17,20 +17,29 @@ function makeLibrary(vault, storage, onWarning=()=>{}) {
     if(index)return;
     try {
       const disk=await storage?.load();
+      const isBank=e=>allowed(e?.path) && /\.md$/i.test(e.path) && typeof e.id==='string';
       if(disk?.version===version && Array.isArray(disk.entries) &&
-         disk.entries.every(e=>eligible(e.path)&&typeof e.id==='string'&&Array.isArray(e.questions))) index=disk;
+         disk.entries.every(e=>isBank(e)&&Array.isArray(e.questions)) &&
+         (!disk.inactive || (Array.isArray(disk.inactive)&&disk.inactive.every(isBank)))) index=disk;
     } catch {onWarning('题库索引无法读取，将从 Markdown 重新建立。')}
     index ||= {version, entries:[]};
   }
   async function refresh() {
     await readIndex();
-    const files=vault.getMarkdownFiles().filter(f=>eligible(f.path))
-      .sort((a,b)=>a.path.localeCompare(b.path,'zh-Hans-CN',{numeric:true}));
-    const byPath=new Map(index.entries.map(e=>[e.path,e]));
-    const here=new Set(files.map(f=>f.path));
-    const used=new Set(index.entries.filter(e=>here.has(e.path)).map(e=>e.id));
+    const byPath=new Map([...index.entries,...(index.inactive||[])].map(e=>[e.path,e]));
+    const files=[],inactive=[],here=new Set();
+    for(const file of vault.getMarkdownFiles()){
+      const path=file.path,prev=byPath.get(path);
+      if(prev)here.add(path);
+      if(includesPath(path,rules))files.push(file);
+      // Preserve the original bank ID across opt-out and restart, even when
+      // renamed earlier. Do not read or cache out-of-scope question text.
+      else if(prev)inactive.push({path,id:prev.id});
+    }
+    files.sort((a,b)=>a.path.localeCompare(b.path,'zh-Hans-CN',{numeric:true}));
+    const used=new Set([...here].map(path=>byPath.get(path).id));
     const oldOwner=new Map();
-    const priorIds=new Set(index.entries.map(e=>e.id));
+    const priorIds=new Set([...byPath.values()].map(e=>e.id));
     for(const entry of index.entries) if(!here.has(entry.path)){
       for(const q of entry.questions) if(q?.id)oldOwner.set(q.id,entry.id);
     }
@@ -68,6 +77,7 @@ function makeLibrary(vault, storage, onWarning=()=>{}) {
       entries.push({id,name,path,questions});
     }
     const next={version,entries};
+    if(inactive.length)next.inactive=inactive.sort((a,b)=>a.path.localeCompare(b.path));
     if (JSON.stringify(index)!==JSON.stringify(next)){
       try{await storage?.save(next);index=next}
       catch{onWarning('题库索引暂时无法保存，仍可从 Markdown 读取。')}

@@ -14,10 +14,10 @@ function bundle(names) {
     '  if(!cache[name]){ const m={exports:{}}; modules[name](m,load); cache[name]=m.exports; }\n'+
     '  return cache[name];\n}\n';
 }
-const shared=['engine','latency','session','ui'];
+const shared=['engine','latency','round-merge','session','ui'];
 write('yiji-practice/manifest.json',read('manifest.json'));
 write('yiji-practice/styles.css',read('styles.css'));
-write('yiji-practice/main.js',"'use strict';\n"+bundle([...shared,'bank','markdown','scope','library','study-area','collections','study-view','media','plugin'])+"module.exports=load('./plugin');\n");
+write('yiji-practice/main.js',"'use strict';\n"+bundle([...shared,'bank','numbering','markdown','scope','library','study-area','collections','study-view','media','plugin'])+"module.exports=load('./plugin');\n");
 const sample=JSON.parse(read('demo.json'));
 const html=read('preview.html').replace('/* STYLE */',()=>read('styles.css')).replace('/* APP */',()=>bundle(shared))
   .replace('/* DEMO */',()=>JSON.stringify(sample).replace(/</g,'\\u003c'));

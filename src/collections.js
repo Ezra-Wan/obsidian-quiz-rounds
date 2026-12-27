@@ -1,8 +1,12 @@
 'use strict';
 const {active}=require('./engine');
+const {stripNumber}=require('./numbering');
 const unique=xs=>Array.from(new Set(xs));
 const normalize=s=>s.normalize('NFC').trim().replace(/[ \t]+/g,' ');
-const signature=q=>JSON.stringify([normalize(q.stem),q.options.map(normalize).sort()]);
+// A comparison key is never a progress id. Keep the original question in
+// the source note, the exercise, snapshots and the answer-source picker.
+const signature=(q)=>JSON.stringify([normalize(stripNumber(q.stem)),q.options.map(normalize).sort()]);
+const originalKey=q=>JSON.stringify([normalize(q.stem),q.options.map(normalize).sort()]);
 const answerKey=q=>JSON.stringify(q.correct.map(i=>normalize(q.options[i])).sort());
 const stamp=q=>JSON.stringify([q.options,q.correct]);
 const read=(obj,key)=>Object.hasOwn(obj,key)?obj[key]:null;
@@ -50,6 +54,28 @@ function checked(picks,group,id,on){
   }
   return {...picks,[group.id]:[...next]};
 }
+
+function progressId(pick,matching,stats){
+  if(matching.length<2)return pick.id;
+  // First preserve the existing most-recent record for each exact stem.
+  // Across printed variants an unresolved mistake, or a past mistake, must
+  // remain reachable even if the other copy was answered correctly later.
+  const latest=new Map();
+  for(const {id,literal} of matching){
+    const entry=read(stats,id);
+    if(!entry)continue;
+    const time=entry.lastAt||0,prior=latest.get(literal);
+    if(!prior||time>prior.time||(time===prior.time&&id===pick.id)){
+      latest.set(literal,{id,time,priority:active(entry)?2:entry.errors>0?1:0});
+    }
+  }
+  let best;
+  for(const candidate of latest.values()){
+    if(!best||candidate.priority>best.priority||
+       (candidate.priority===best.priority&&candidate.time>best.time))best=candidate;
+  }
+  return best?.id??pick.id;
+}
 // Index once per library refresh. Options are matched by content, so reordering
 // a list cannot turn "B" in one note and "A" in another into a false conflict.
 function catalog(banks){
@@ -59,17 +85,19 @@ function catalog(banks){
     byId.set(bank.id,{bank,list});
     for(const q of bank.questions){
       const key=signature(q),answer=answerKey(q);
-      const entry={key,q,answer,bank,token:JSON.stringify([bank.id,q.id,answer,stamp(q)])};
+      const entry={key,q,answer,bank,literal:normalize(q.stem),token:JSON.stringify([bank.id,q.id,answer,stamp(q)])};
       list.push(entry);
       if(!byKey.has(key))byKey.set(key,[]);
       byKey.get(key).push(entry);
-      if(!owners.has(q.id))owners.set(q.id,key);
+      if(!owners.has(q.id))owners.set(q.id,entry);
     }
   }
   // Distinct content with the same hand-authored id must not overwrite a
   // different question in the same combined round.
   for(const entries of byKey.values())for(const e of entries){
-    e.id=owners.get(e.q.id)===e.key?e.q.id:'distinct:'+JSON.stringify([e.bank.id,e.q.id,e.key]);
+    const first=owners.get(e.q.id);
+    e.id=first.key===e.key&&first.literal===e.literal?e.q.id:
+      'distinct:'+JSON.stringify([e.bank.id,e.q.id,originalKey(e.q)]);
   }
   function join(ids,stats={},decisions=new Map()){
     const members=unique(ids).map(id=>byId.get(id)).filter(Boolean);
@@ -81,19 +109,33 @@ function catalog(banks){
       row.sources.push(source);
     }
     const questions=[],conflicts=[],wrong=[];
+    // Runtime only. These maps are never serialized with practice data.
+    const aliases=new Map(),views=new Map(),excluded=new Set();
     let done=0;
     for(const row of rows.values()){
       const answers=new Set(row.sources.map(e=>e.answer));
       const chosen=decisions.get(row.key);
       const pick=row.sources.find(e=>e.token===chosen)||row.sources[0];
       const conflict=answers.size>1&&!row.sources.some(e=>e.token===chosen);
-      // Preserve the id with progress when two formats describe the same item.
-      const aliases=byKey.get(row.key);
-      let id=pick.id;
-      for(const a of aliases){
-        if(a.answer!==pick.answer)continue;
-        const entry=read(stats,a.id),old=read(stats,id);
-        if(entry&&(!old||(entry.lastAt||0)>(old.lastAt||0)))id=a.id;
+      // Preserve the old (literal-stem) lookup for a single bank. A newly
+      // recognized numbered copy outside the selection cannot take over
+      // that bank's history. Never transfer credit to a different answer.
+      let matching=byKey.get(row.key);
+      if(matching.length>1){
+        const literals=new Set(row.sources.filter(s=>s.answer===pick.answer).map(s=>s.literal));
+        matching=matching.filter(s=>s.answer===pick.answer&&literals.has(s.literal));
+      }
+      const id=progressId(pick,matching,stats);
+      if(matching.length>1){
+        const layouts=new Set();
+        for(const a of matching){
+          if(a.id!==id)aliases.set(a.id,id);
+          layouts.add(stamp(a.q));
+        }
+        if(layouts.size>1)views.set(id,layouts);
+      }
+      if(!conflict&&answers.size>1){
+        for(const a of row.sources)if(a.answer!==pick.answer&&a.id!==id&&!aliases.has(a.id))excluded.add(a.id);
       }
       const state=read(stats,id);
       row.question=pick.q.id===id?pick.q:{...pick.q,id};
@@ -105,6 +147,7 @@ function catalog(banks){
     }
     const key=members.length===1?members[0].bank.id:'collection:'+JSON.stringify(members.map(x=>x.bank.id).sort());
     return {id:key,questions,conflicts,done,wrong,duplicates:duplicates.size,total:questions.length,
+      merge:{aliases,views,excluded},
       name:members.length===1?members[0].bank.name:members.length+' 份题库',missing:members.length!==unique(ids).length};
   }
   return {join,byId};

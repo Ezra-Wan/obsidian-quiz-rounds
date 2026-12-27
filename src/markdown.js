@@ -1,5 +1,6 @@
 'use strict';
 const {mediaParts}=require('./media');
+const {stripNumber,legacyIdText}=require('./numbering');
 
 // The display text stays as written. Only identity matching ignores whitespace,
 // list formatting, answer changes and option order.
@@ -130,9 +131,9 @@ function readExplanation(raw,lines,start,first,end,marked) {
 
 function parseMarkdown(text, path='') {
   const questions=[];
-  let skipped=0, stem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
+  let skipped=0, stem='', idStem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
   function reset() {
-    stem=''; id=''; options=new Map(); invalid=false; last=null; lastKey=''; afterDiagram=false;
+    stem=''; idStem=''; id=''; options=new Map(); invalid=false; last=null; lastKey=''; afterDiagram=false;
   }
   function discard() {
     last=null;
@@ -153,7 +154,7 @@ function parseMarkdown(text, path='') {
     }
     const choices=[...options.values()];
     const q={
-      id:id ? 'md-id-'+id : identity(stem,choices),
+      id:id ? 'md-id-'+id : identity(idStem||stem,choices),
       stem, options:choices, correct:correct.sort((a,b)=>a-b),
       multiple:correct.length>1, explanation:'', path
     };
@@ -186,7 +187,11 @@ function parseMarkdown(text, path='') {
       // This also supports "A." followed by just an image or a formula.
       if((stem||lastKey)&&mediaLine(line)){
         if(lastKey)options.set(lastKey,appendLine(options.get(lastKey),line));
-        else {stem=appendLine(stem,line);afterDiagram=true}
+        else {
+          stem=appendLine(stem,line);
+          idStem=appendLine(idStem,line);
+          afterDiagram=true;
+        }
         continue;
       }
       // Inside a quiz, Q: at the start of a question is an optional stem prefix.
@@ -203,13 +208,17 @@ function parseMarkdown(text, path='') {
       }
       // Preserve "given … / diagram / what is …?". A new heading,
       // numbered question or explicit Q: still starts a different prompt.
+      // Retain the original diagram boundary so existing auto IDs do not
+      // absorb a separate preceding illustration when a number is ambiguous.
       const follow=afterDiagram&&!options.size&&!prompt&&!/^(?:#{1,6}\s+|\d+\s*[.．、)）])/.test(line);
       if(!follow)discard();
-      const plain=(prompt?line.slice(2).trimStart():line).replace(/^#{1,6}\s+/, '').replace(/^\d+\s*[.．、)）]\s*/, '').trim();
+      const plain=(prompt?line.slice(2).trimStart():line).replace(/^#{1,6}\s+/, '').trim();
       const tag=/\s+\^([\p{L}\p{N}_-]+)$/u.exec(plain);
       if (tag) id=tag[1];
-      const fragment=(tag ? plain.slice(0,tag.index) : plain).trim();
+      const original=(tag ? plain.slice(0,tag.index) : plain).trim();
+      const fragment=stripNumber(original);
       stem=appendLine(stem,fragment);
+      idStem=appendLine(idStem,legacyIdText(original));
       afterDiagram=mediaLine(fragment)||(/!\[|\$\$/.test(fragment)&&
         mediaParts(fragment).some(p=>p.type==='image'||p.display));
     }

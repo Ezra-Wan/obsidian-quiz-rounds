@@ -222,9 +222,10 @@ function studyWorkspace(){
     }
     showAtMouseEvent(){w.menu=this.items}
   }
-  async function start(){
+  async function start(stored){
     const P=getPlugin({ItemView:FakeItemView,PluginSettingTab:FakeSettings,Menu:TestMenu});
     const p=wire(new P(app.vault),'yiji-practice');
+    if(stored)p.stored=structuredClone(stored);
     await p.onload();await nextUpdate();
     return p;
   }
@@ -525,6 +526,45 @@ test('图片加载失败时不把等待算成慢答，也不阻断选择与提�
 
 const groupFile='.obsidian/plugins/yiji-practice/study-groups.json';
 const bankKey=path=>'plain:'+encodeURIComponent(path);
+
+test('打包版从 Learn 打开两种格式的旧组合，保留多次作答、草稿与旧存档',async()=>{
+  const lab=studyWorkspace();
+  const file='题库/章节.md',legacy='易记题库/题目/legacy/q_one.md';
+  const raw='离太阳最近的是？\nA. 水星\nB. 金星\n答案：A';
+  const source=markdown.replace('离太阳最近的是？','42、离太阳最近的是？');
+  lab.addNote(file,raw);lab.addNote(legacy,source);
+  const ids=[bankKey(file),'legacy'];
+  lab.disk.set(groupFile,JSON.stringify({version:1,groups:[],picks:{ungrouped:ids},combined:true}));
+  const a=require('../src/markdown').parseMarkdown(raw,file).questions[0];
+  const b=require('../src/bank').parseQuestion(source,legacy);
+  const id='collection:'+JSON.stringify([...ids].sort()),slot=id+'/order';
+  const old=require('../src/session').practice([{id,questions:[a,b]}]);
+  old.choose(1);old.confirm();old.confirm();old.choose(1);
+  const stored=structuredClone(old.state);
+  const p=await lab.start(stored);
+  await p.commands['open-learn']();await nextUpdate();
+  assert.equal(lab.find('sv-count').textContent,'1 / 1');
+  lab.find('sv-primary').click();await p.dialog.ready;
+  const el=p.dialog.contentEl;
+  assert.equal(el.querySelector('.yp-stem').textContent,'离太阳最近的是？');
+  assert.equal(el.querySelector('.is-picked').querySelector('.yp-option').textContent,'水星');
+  assert.equal(p.writes.length,0);
+  el.key('ArrowLeft');
+  assert.equal(el.querySelector('.is-miss').querySelector('.yp-option').textContent,'金星');
+  el.key('ArrowRight');el.key(' ');await p.writing;
+  assert.deepEqual(p.stored.beforeMerge[slot],stored.sessions[slot]);
+  assert.equal(p.stored.stats[a.id].attempts,2);
+  assert.equal(p.stored.stats[a.id].errors,1);
+  assert.equal(p.stored.stats[b.id],undefined);
+  assert.deepEqual(p.stored.sessions[slot].pages.map(x=>x.result),['wrong','correct']);
+  p.dialog.close();lab.find('sv-primary').click();await p.dialog.ready;
+  p.dialog.contentEl.key(' ');await p.writing;
+  assert.equal(p.stored.stats[a.id].attempts,2);
+  assert.equal(p.stored.sessions[slot].round.done,1);
+  assert.deepEqual(p.stored.beforeMerge[slot],stored.sessions[slot]);
+  p.onunload();
+});
+
 function tick(lab,title,value){
   const box=lab.named(title);
   assert.ok(box,'找不到 '+title);

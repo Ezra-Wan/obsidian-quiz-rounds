@@ -149,7 +149,7 @@ function studyView(plugin,start,cfg){
       if(!questions.length)throw Error('这道题已经移出错题本。');
       id='retry:'+JSON.stringify([id,request.focus]);
     }
-    return {id,name,questions};
+    return {id,name,questions,merge:set.merge};
   }
   function hint(parent,id,text){
     if(known.has(id)&&!(id==='dedupe'&&displayed))return;

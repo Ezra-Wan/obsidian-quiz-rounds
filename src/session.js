@@ -2,6 +2,7 @@
 const {createRound, advance, toggle, isCorrect, active, record} = require('./engine');
 
 const {observe}=require('./latency');
+const {resumeMerged}=require('./round-merge');
 const layouts = {
   '1234': '1234567890',
   QWER: 'QWERTYUIOP',
@@ -40,7 +41,14 @@ function practice(banks, data) {
     // History is intentionally a transient view, never the default on reopen.
     if(mode!=='history') state.mode=mode;
     const slot = bank.id + '/' + mode;
-    const previous = state.sessions[slot];
+    const saved=state.sessions[slot];
+    const previous=restart?saved:resumeMerged(saved,byId,bank.merge);
+    if(previous!==saved){
+      // Keep one original per affected bank/mode in the existing save. Like
+      // other changes this is persisted only when the user next acts.
+      state.beforeMerge??={};
+      if(!Object.hasOwn(state.beforeMerge,slot))state.beforeMerge[slot]=saved;
+    }
     const queue = previous?.round?.queue;
     const review=mode==='wrong'||mode==='history';
     const valid=Array.isArray(queue) && queue.every(k=>byId.has(k)) &&
@@ -54,7 +62,10 @@ function practice(banks, data) {
     if (!resumed) {
       run={round:createRound(ids,mode,state.stats),selected:[],unknown:false,result:null,correct:0,seen:0};
       state.sessions[slot]=run;
-    } else run=previous;
+    } else {
+      run=previous;
+      state.sessions[slot]=run;
+    }
     run.pages ||= [];
     if(run.round.current){
       const view=signature(current());

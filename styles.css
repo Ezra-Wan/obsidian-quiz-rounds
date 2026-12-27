@@ -132,3 +132,26 @@
   .yp .yp-nav {gap:3px;}
   .yp .yp-meta {font-size:12px;}
 }
+
+.yp-status.status-bar-item {gap:8px;}
+.yp-status [hidden], .yp-status[hidden], .yp-ribbon[hidden] {display:none!important;}
+.yp-status button,.yp-study-row button {
+  font:inherit;cursor:pointer;line-height:1.5;height:auto;min-height:0;margin:0;box-shadow:none;
+  background:none;color:var(--text-muted);border:0;border-radius:var(--radius-s,5px);padding:2px 6px;
+}
+.yp-status .yp-study-toggle[aria-pressed=true],.yp-status .yp-launch,.yp-study-row .yp-practice {
+  color:var(--text-accent);
+}
+.yp-status button:hover,.yp-study-row button:hover {box-shadow:none;color:var(--text-normal);background:var(--background-modifier-hover);}
+.yp-status button:focus-visible,.yp-study-row button:focus-visible {outline:2px solid var(--interactive-accent);}
+.yp-study-row {
+  display:flex;align-items:center;justify-content:center;gap:12px;padding:6px 14px;
+  font:var(--font-ui-small) var(--font-interface);color:var(--text-muted);flex:none;
+  border-bottom:1px solid var(--background-modifier-border);background:var(--background-primary);
+}
+.yp-study-count {font-variant-numeric:tabular-nums;white-space:nowrap;}
+.yp-study-row progress {flex:1;min-width:30px;max-width:440px;height:4px;border:0;accent-color:var(--interactive-accent);}
+.yp-study-row progress::-webkit-progress-bar {background:var(--background-modifier-border);border-radius:3px;}
+.yp-study-row progress::-webkit-progress-value {background:var(--interactive-accent);border-radius:3px;}
+.yp-study-row .yp-practice {font-weight:600;}
+.yp-study-row button {flex:none;padding:4px 6px;}

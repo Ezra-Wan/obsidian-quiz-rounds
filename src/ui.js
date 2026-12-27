@@ -2,7 +2,8 @@
 const {practice,layouts,modes,keyset,secret}=require('./session');
 
 const {createTimer}=require('./latency');
-function mount(root,banks,data,save,skipped=0){
+function mount(root,banks,data,save,skipped=0,renderExplanation){
+  let clearExplanation;
   const doc=root.ownerDocument;
   const app=practice(banks,data);
   const {state}=app;
@@ -73,14 +74,26 @@ function mount(root,banks,data,save,skipped=0){
     if(app.confirm(moving?null:timer.finish())) {
       changed(moving);
       if(moving)startTimer();
-      if(!moving) root.querySelector('.yp-result')?.scrollIntoView({block:'nearest'});
+      if(!moving)revealFeedback();
     }
+  }
+  function revealFeedback(){
+    const message=root.querySelector('.yp-result');
+    if(!message)return;
+    message.scrollIntoView({block:'nearest'});
+    const section=root.querySelector('.yp-explanation');
+    if(!section?.getBoundingClientRect)return;
+    // Keep the verdict and next button visible even for a very long solution.
+    const viewport=root.getBoundingClientRect(),box=section.getBoundingClientRect();
+    const available=Math.max(0,message.getBoundingClientRect().top-viewport.top-12);
+    const overflow=Math.max(0,Math.min(box.bottom,box.top+156)+16-viewport.bottom);
+    root.scrollTop+=Math.min(available,overflow);
   }
   function showKeys(on){
     timer.invalidate(); panel=on; seq=[]; draw();
   }
   function keydown(e) {
-    if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.closest?.('input,select,textarea,[contenteditable="true"]'))return;
+    if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.closest?.('input,select,textarea,[contenteditable="true"],.yp-explanation summary,.yp-note a,.yp-note button'))return;
     const k=e.key.length===1?e.key.toUpperCase():e.key;
     const take=()=>{e.preventDefault();e.stopPropagation()};
     if(panel) {
@@ -113,6 +126,7 @@ function mount(root,banks,data,save,skipped=0){
   }
   function draw(reset=false) {
     const scroll=reset ? 0 : root.scrollTop;
+    clearExplanation?.();clearExplanation=undefined;
     root.replaceChildren();
     const {bank,run,mode,wrong}=app, {round}=run;
     const {q,kind,index,extra,result,selected,unknown,canPrev,canNext}=app.page();
@@ -185,7 +199,11 @@ function mount(root,banks,data,save,skipped=0){
         b.setAttribute('aria-pressed',String(picked)); b.disabled=browsing||!!result;
         el(b,'kbd','yp-key',keys[i]||letters[i]);
         el(b,'span','yp-option',text);
-        if(mark)el(b,'span','yp-mark',mark==='miss'?'×':mark==='right'&&!picked?'正确':'✓');
+        if(mark){
+          const missed=mark==='right'&&!picked;
+          const hint=q.multiple&&result==='wrong'?'漏选':'正确';
+          el(b,'span','yp-mark',mark==='miss'?'×':missed?hint:'✓');
+        }
       });
       const foot=el(body,'div','yp-foot');
       if(future){
@@ -199,8 +217,9 @@ function mount(root,banks,data,save,skipped=0){
         const msg=el(foot,'div','yp-result '+(result==='correct'?'is-good':result==='wrong'?'is-wrong':''));
         msg.setAttribute('role','status');
         const answer=q.correct.map(i=>keys[i]||letters[i]).join('、');
-        el(msg,'strong','',result==='correct'?'答对了':result==='wrong'?'答错了':'记一下');
-        if(past)el(msg,'span','yp-yours',unknown?'当时选了「不知道」':'你选了 '+selected.map(i=>keys[i]||letters[i]).join('、'));
+        const incomplete=result==='wrong'&&q.multiple&&selected.every(i=>q.correct.includes(i));
+        el(msg,'strong','',result==='correct'?'答对了':incomplete?'漏选了':result==='wrong'?'答错了':'记一下');
+        if(past||result==='wrong')el(msg,'span','yp-yours',unknown?'当时选了「不知道」':'你选了 '+selected.map(i=>keys[i]||letters[i]).join('、'));
         if(result!=='correct')el(msg,'span','','正确选项 '+answer);
       }
       const last=!round.extra && round.done+1===round.total;
@@ -208,7 +227,15 @@ function mount(root,banks,data,save,skipped=0){
       el(go,'span','',browsing?(app.current()?'返回作答':'返回总结'):result?(last?'完成':'下一题'):'确认答案');
       el(go,'kbd','yp-space','空格');
       go.disabled=!browsing&&!result&&!selected.length&&!unknown;
-      if(result&&q.explanation)el(body,'p','yp-note',q.explanation);
+      if(result&&q.explanation?.trim()){
+        const section=el(body,'details','yp-explanation');
+        section.open=true;
+        const label=el(section,'summary','yp-explanation-title','答案解析');
+        // Clicking the disclosure should leave Space available for the quiz.
+        label.onmousedown=e=>{if(e.button===0)e.preventDefault()};
+        const note=el(section,'div','yp-note',q.explanation);
+        if(renderExplanation)clearExplanation=renderExplanation(note,q);
+      }
       if(mode==='wrong')el(body,'p','yp-caption','多次答对后，题目会自动移出错题本。');
     }
     if(skipped) el(body,'p','yp-caption','已跳过 '+skipped+' 项无法识别或重复的内容。');
@@ -220,6 +247,7 @@ function mount(root,banks,data,save,skipped=0){
   doc.addEventListener?.('visibilitychange',inactive);
   draw(true);startTimer();
   return ()=>{disposed=true;
+    clearExplanation?.();
     timer.invalidate();
     doc.defaultView?.removeEventListener('blur',inactive);
     doc.removeEventListener?.('visibilitychange',inactive);

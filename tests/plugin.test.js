@@ -17,7 +17,7 @@ class Element {
  remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);this.parentElement=null}
  click(){if(!this.disabled)this.onclick({preventDefault(){},stopPropagation(){}})}
  querySelectorAll(){return []}
- replaceChildren(){this.children=[]}
+ replaceChildren(...children){this.children=[];this.textContent='';for(const child of children)this.appendChild(child)}
  focus(){}
  scrollIntoView(){}
  closest(){return null}
@@ -48,10 +48,10 @@ class Plugin{
    this.stored=state;this.writes.push(state);this.concurrent--;
  }
 }
-function getPlugin(){
+function getPlugin(overrides={}){
  const mod={exports:{}};
  const init=vm.compileFunction(fs.readFileSync(path.join(release,'main.js'),'utf8'),['module','require']);
- init(mod,id=>{assert.equal(id,'obsidian');return {Plugin,Modal,Notice:class{}}});
+ init(mod,id=>{assert.equal(id,'obsidian');return {Plugin,Modal,Notice:class{},...overrides}});
  return mod.exports;
 }
 const vault={getMarkdownFiles:()=>[{path:'易记题库/题目/星空/q_one.md'}],cachedRead:async()=>markdown};
@@ -299,3 +299,76 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.deepEqual(changes,[false,true,false,true]);assert.deepEqual(lab.writes,changes);
   });
 }
+
+test('交卷才展开解析，答对、答错和不知道均显示，回看与续刷沿用交卷快照',async()=>{
+  const file={path:'题库/解析.md'},P=getPlugin();
+  let source='哪些数是质数？\nA 2\nB 4\nC 7\n答案：AC\n答案解析：\n2 和 7 是质数。\n4 可以写成 2 × 2。\n判断题？\nA 对\nB 错\n答案：A\n解析：判断依据';
+  const p=new P({getMarkdownFiles:()=>[file],cachedRead:async()=>source});
+  await p.onload();p.action();await p.dialog.ready;
+  const find=cls=>p.dialog.contentEl.querySelector('.yp-'+cls);
+  const key=k=>p.dialog.contentEl.key(k);
+  const original='2 和 7 是质数。\n4 可以写成 2 × 2。';
+  assert.equal(find('explanation'),undefined);
+  key('1');key('3');assert.equal(find('explanation'),undefined);
+  key('ArrowRight');assert.equal(find('note'),undefined);
+  key(' ');key(' ');
+  assert.equal(find('explanation').open,true);
+  assert.equal(find('explanation-title').textContent,'答案解析');
+  assert.equal(find('note').textContent,original);
+  assert.equal(find('result').children[0].textContent,'答对了');
+  key(' ');key('5');assert.equal(find('note'),undefined);key(' ');
+  assert.equal(find('note').textContent,'判断依据');
+  assert.equal(find('result').children[1].textContent,'正确选项 1');
+  p.dialog.close();await p.writing;
+  source=source.replace('判断依据','新版判断依据').replace('2 和 7 是质数。','新版解析。');
+  p.action();await p.dialog.ready;
+  assert.equal(find('note').textContent,'判断依据');
+  key('ArrowLeft');assert.equal(find('note').textContent,original);
+  key(' ');key(' ');find('endbuttons').children.find(n=>n.textContent==='再来一轮').click();
+  key('1');key(' ');
+  assert.equal(find('result').children[0].textContent,'漏选了');
+  assert.equal(find('choices').children[2].querySelector('.yp-mark').textContent,'漏选');
+  assert.equal(find('yours').textContent,'你选了 1');
+  assert.equal(find('result').children[2].textContent,'正确选项 1、3');
+  assert.match(find('note').textContent,/新版解析/);
+  p.onunload();
+});
+
+test('解析按源笔记路径渲染，翻题释放组件，过期回调不覆盖新内容，渲染失败保留原文',async()=>{
+  const file={path:'题库/推导.md'},calls=[],owners=[];
+  class Component{
+    constructor(){owners.push(this);this.unloaded=0}
+    load(){this.loaded=true}
+    unload(){this.unloaded++}
+  }
+  const MarkdownRenderer={render(app,text,host,path,owner){
+    assert.equal(owner.loaded,true);
+    return new Promise((resolve,reject)=>calls.push({text,host,path,resolve,reject}));
+  }};
+  const P=getPlugin({Component,MarkdownRenderer}),p=new P({getMarkdownFiles:()=>[file],
+    cachedRead:async()=> '题甲？\nA 对\nB 错\n答案：A\n解析：**原理**与 [[笔记]]\n题乙？\nA 对\nB 错\n答案：B\n解析：$1+1=2$'});
+  await p.onload();p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl;
+  el.key('ArrowRight');assert.equal(calls.length,0);el.key(' ');
+  el.key('1');el.key(' ');assert.equal(calls[0].path,file.path);
+  assert.equal(calls[0].text,'**原理**与 [[笔记]]');
+  el.key(' ');assert.equal(owners[0].unloaded,1);
+  calls[0].resolve();await Promise.resolve();
+  assert.equal(el.querySelector('.yp-note'),undefined);
+  el.key('5');el.key(' ');calls[1].reject(Error('mock'));await Promise.resolve();
+  assert.equal(el.querySelector('.yp-note').textContent,'$1+1=2$');
+  el.key('ArrowLeft');calls[2].resolve();await Promise.resolve();
+  assert.equal(el.querySelector('.yp-rendered'),calls[2].host);
+  p.dialog.close();assert.deepEqual(owners.map(o=>o.unloaded),[1,1,1]);
+  p.onunload();
+});
+
+test('无解析的题只显示判分和正确选项，不创建空解析区',async()=>{
+  const P=getPlugin(),p=new P(vault);
+  await p.onload();p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl;
+  el.key('5');el.key(' ');
+  assert.ok(el.querySelector('.yp-result'));
+  assert.equal(el.querySelector('.yp-explanation'),undefined);
+  p.onunload();
+});

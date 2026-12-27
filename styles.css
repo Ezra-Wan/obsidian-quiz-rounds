@@ -85,7 +85,26 @@
 .yp .yp-action:enabled:hover {background:var(--interactive-accent-hover,#0f594e);}
 .yp .yp-action:disabled {color:var(--yp-sub); background:var(--yp-wash);}
 .yp .yp-space {padding:1px 5px;color:inherit;border-color:color-mix(in srgb,currentColor 36%,transparent);font:400 11px/1 var(--font-interface,sans-serif);box-shadow:none;height:20px; background:transparent;}
-.yp .yp-note {font-size:14px;line-height:1.8;white-space:pre-wrap; overflow-wrap:anywhere; border-top:1px solid var(--yp-line);padding-top:15px;margin:17px 0 0;color:var(--yp-sub);}
+.yp .yp-explanation {margin:18px 0 0;border-top:1px solid var(--yp-line);padding:13px 0 0;}
+.yp .yp-explanation-title {
+  display:flex;align-items:center;gap:8px;width:fit-content;cursor:pointer;list-style:none;
+  font-size:14px;font-weight:600;line-height:1.8;color:var(--yp-fg);border-radius:4px;
+}
+.yp .yp-explanation-title::-webkit-details-marker {display:none;}
+.yp .yp-explanation-title::after {
+  content:"";width:6px;height:6px;border:solid var(--yp-sub);border-width:0 1.5px 1.5px 0;
+  transform:rotate(-45deg);
+}
+.yp .yp-explanation[open] .yp-explanation-title::after {transform:rotate(45deg);margin-top:-3px;}
+.yp .yp-explanation-title:hover {color:var(--yp-accent);}
+.yp .yp-explanation-title:focus-visible {outline:2px solid var(--yp-accent);outline-offset:3px;}
+.yp .yp-note {font-size:15px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px;color:var(--yp-fg);}
+.yp .yp-rendered {white-space:normal;color:inherit;font:inherit;overflow-x:auto;}
+.yp .yp-rendered :is(p,ol,ul) {margin-block:.45em;}
+.yp .yp-rendered :is(ol,ul) {padding-inline-start:1.5em;}
+.yp .yp-rendered > :first-child {margin-top:0;}
+.yp .yp-rendered > :last-child {margin-bottom:0;}
+.yp .yp-rendered img {max-width:100%;height:auto;}
 .yp .yp-caption {font-size:13px;color:var(--yp-sub);margin:14px 0 0;width:100%;}
 .yp .yp-panel .yp-caption {margin:0;}
 .yp .yp-end {padding:35px 0;}
@@ -155,3 +174,13 @@
 .yp-study-row progress::-webkit-progress-value {background:var(--interactive-accent);border-radius:3px;}
 .yp-study-row .yp-practice {font-weight:600;}
 .yp-study-row button {flex:none;padding:4px 6px;}
+
+/* Keep the response and the first lines of a solution together on short displays. */
+@media (max-height:800px) {
+  .yp .yp-tools {padding-block:12px;}
+  .yp .yp-body {padding-block:20px;}
+  .yp .yp-stem {font-size:clamp(19px,3.3cqw,22px);margin-bottom:18px;}
+  .yp .yp-choice {min-height:50px;padding-block:10px;}
+  .yp .yp-foot {margin-top:18px;}
+  .yp .yp-explanation {margin-top:14px;padding-top:10px;}
+}

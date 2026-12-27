@@ -55,3 +55,43 @@ test('跳过 YAML、代码围栏、未关闭的围栏和纯说明段落',()=>{
   const s=['\uFEFF---',simple,'---','说明',fence+'markdown',simple,fence,'~~~',simple,'~~~',simple,fence,simple].join('\n');
   assert.deepEqual(parseMarkdown(s),parseMarkdown(simple));
 });
+
+test('中英文冒号、括号或加粗标记可独占一行，不改变题目标识或吞掉强调文本',()=>{
+  const original=first(simple);
+  for (const label of ['解析：','答案解析:','【解析】','【答案解析】：','**解析：**','**答案解析**：','__【解析】__']) {
+    for(const space of ['','\n']){
+      const q=first(simple+'\n'+label+space+'**木星**的半径更大。');
+      assert.deepEqual(q,{...original,explanation:'**木星**的半径更大。'},label);
+    }
+  }
+});
+
+test('多行正文、逐项分析和公式可以续写，紧接的下一题正常入库',()=>{
+  const body=['按半径判断','A. 木星较大。','B. 火星较小。','- 也可比较体积','- 使用公式','$$','V=\\frac{4}{3}\\pi r^3','$$'];
+  for (const prefix of ['','2. ','## 2、']){
+    const text=[simple,'解析：',...body,prefix+'哪些数是偶数？','','A. 2','B. 3','','C. 4','正确答案：A、C'].join('\r\n');
+    const {questions,skipped}=parseMarkdown(text);
+    assert.equal(skipped,0);
+    assert.equal(questions.length,2);
+    assert.equal(questions[0].explanation,body.join('\n'));
+    assert.equal(questions[1].stem,'哪些数是偶数？');
+    assert.equal(questions[1].explanation,'');
+    assert.deepEqual(questions[1].correct,[0,2]);
+  }
+});
+
+test('空行后引用或缩进可续段，普通正文、标题、分隔线、代码围栏会结束解析',()=>{
+  for(const stop of ['\n普通笔记','## 课后资料','---','~~~md\n示例代码\n~~~']){
+    const text=[simple,'> 解析：第一段','> 第二行','','> 第二段','','  第三段',stop,'解析：不应串入'].join('\n');
+    assert.equal(first(text).explanation,'第一段\n第二行\n\n第二段\n\n  第三段');
+  }
+});
+
+test('空解析、位置不对的解析和无效题的解析不污染前一题',()=>{
+  for(const boundary of ['解析：','其他段落','---','错误题\nA 对\nB 错\n答案：C']){
+    const questions=parseMarkdown([simple,boundary,'答案解析：不要误附','下一题','A 一','B 二','答案：A','【解析】本题说明'].join('\n')).questions;
+    assert.equal(questions.length,2);
+    assert.equal(questions[0].explanation,'');
+    assert.equal(questions[1].explanation,'本题说明');
+  }
+});

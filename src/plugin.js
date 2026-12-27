@@ -1,5 +1,5 @@
 'use strict';
-const {Plugin,Modal,Notice}=require('obsidian');
+const {Plugin,Modal,Notice,Component,MarkdownRenderer}=require('obsidian');
 const {makeLibrary}=require('./library');
 const {allowed,includesPath,moveScope}=require('./scope');
 const {studyView}=require('./study-view');
@@ -10,6 +10,31 @@ function jsonFile(adapter,path){
     async load(){return await adapter.exists(path)?JSON.parse(await adapter.read(path)):null},
     async save(data){await adapter.write(path,JSON.stringify(data))}
   };
+}
+// Render links and equations with the source note's path. The offline preview
+// and older hosts use the plain-text copy already placed in the answer panel.
+function renderExplanation(app,host,question){
+  if(!Component||!MarkdownRenderer?.render)return;
+  const owner=new Component();
+  const content=host.ownerDocument.createElement('div');
+  content.className='markdown-rendered yp-rendered';
+  let active=true;
+  function release(){
+    if(!active)return;
+    active=false;owner.unload();
+  }
+  async function render(){
+    try{
+      owner.load();
+      await MarkdownRenderer.render(app,question.explanation,content,question.path||'',owner);
+      if(active)host.replaceChildren(content);
+    }catch{
+      // Keep the readable text when a renderer or a third-party processor fails.
+      release();
+    }
+  }
+  render();
+  return release;
 }
 class PracticeModal extends Modal {
   constructor(plugin,path) {
@@ -43,7 +68,8 @@ class PracticeModal extends Modal {
         banks.unshift(focus);
         if(store && store.bank!==focus.id){store.bank=focus.id;store.mode='order'}
       }
-      this.unmount=mount(root,banks,store,data=>this.plugin.putProgress(data),skipped);
+      this.unmount=mount(root,banks,store,data=>this.plugin.putProgress(data),skipped,
+        (host,q)=>renderExplanation(this.app,host,q));
     }catch(error){
       if(!this.closed)root.textContent='打开失败，原题和存档已保留。'+(error.message||'');
     }

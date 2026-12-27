@@ -27,7 +27,11 @@ function practice(banks, data) {
   const bankMap = new Map(banks.map(b => [b.id,b]));
   state.models ||= {};
   let bank, byId, mode, run, resumed;
+  // Negative offsets address submitted attempts. Positive offsets look ahead
+  // in the main queue. This cursor is local, never part of the saved round.
+  let offset=0;
   function open(id, wanted, restart=false) {
+    offset=0;
     bank = bankMap.get(id) || banks[0];
     byId = new Map(bank.questions.map(q=>[q.id,q]));
     const ids = Array.from(byId.keys());
@@ -51,19 +55,74 @@ function practice(banks, data) {
       run={round:createRound(ids,mode,state.stats),selected:[],unknown:false,result:null,correct:0,seen:0};
       state.sessions[slot]=run;
     } else run=previous;
+    run.pages ||= [];
     if(run.round.current){
       const view=signature(current());
       if(run.view && run.view!==view){run.selected=[];run.unknown=false;if(run.result){advance(run.round,state.stats);run.result=null}}
       run.view=signature(current());
+      // An older save only knows the selection on its last unadvanced result.
+      if(run.result && !run.pages.length) remember(current());
     }
     return run;
   }
   open(state.bank, state.mode==='history' ? 'order' : state.mode);
   function signature(q){return q?JSON.stringify([q.options,q.correct]):null}
   function current(){return byId.get(run.round.current)}
+  function mainIndex(){return run.round.done + Number(!!run.round.current && !run.round.extra)}
+  function copyQuestion(q){return {...q,options:[...q.options],correct:[...q.correct]}}
+  function remember(q){
+    run.pages.push({
+      q:copyQuestion(q),
+      selected:[...run.selected],unknown:run.unknown,result:run.result,
+      index:mainIndex(),extra:run.round.extra
+    });
+  }
+  function neighbor(direction) {
+    const {queue}=run.round;
+    const base=mainIndex();
+    let next=offset+direction;
+    // A question can leave the wrong-answer queue through another mode.
+    while(mode==='wrong' && next>0 && base+next<=queue.length &&
+          !active(state.stats[queue[base+next-1]])) next+=direction;
+    return next;
+  }
+  function page(){
+    // A submitted question remains live until the next advance.
+    const past=run.pages.length-Number(!!run.result);
+    const canPrev=offset > -past;
+    if(offset<0 || run.result){
+      const attempt=run.pages[past+offset];
+      return {...attempt,q:copyQuestion(attempt.q),selected:[...attempt.selected],
+        kind:offset<0?'past':'live',canPrev,canNext:true};
+    }
+    const base=mainIndex();
+    const canNext=base+neighbor(1)<=run.round.queue.length;
+    if(offset>0){
+      const index=base+offset;
+      const q=byId.get(run.round.queue[index-1]);
+      return {kind:'future',q:{...q,options:[...q.options],correct:[],explanation:''},index,extra:false,
+        selected:[],unknown:false,result:null,canPrev,canNext};
+    }
+    const q=current();
+    return {kind:q?'live':'summary',q,index:base,extra:run.round.extra,
+      selected:run.selected,unknown:run.unknown,result:null,canPrev,canNext:!!q && canNext};
+  }
+  function browse(direction){
+    if(direction!==-1 && direction!==1) return false;
+    const view=page();
+    if(direction<0 ? !view.canPrev : !view.canNext) return false;
+    if(!offset && direction===1 && run.result) return confirm();
+    offset=neighbor(direction);
+    return true;
+  }
+  function home(){
+    const moved=offset!==0;
+    offset=0;
+    return moved;
+  }
   function choose(index) {
     const q=current();
-    if (!q || run.result) return;
+    if (offset || !q || run.result) return;
     if (index===-1) {
       run.selected=[]; run.unknown=!run.unknown;
     } else if(Number.isInteger(index) && index>=0 && index<q.options.length) {
@@ -73,7 +132,7 @@ function practice(banks, data) {
   }
   function confirm(elapsedMs=null) {
     const q=current();
-    if (!q) return false;
+    if (offset || !q) return false;
     if(run.result) {
       advance(run.round,state.stats);
       while(mode==='wrong' && run.round.current && !active(state.stats[run.round.current])) {
@@ -89,11 +148,12 @@ function practice(banks, data) {
     const previous=state.stats[q.id];
     const slow=timing.learned ? timing.slow : !!previous?.slow && run.result==='correct';
     record(state.stats,q.id,run.result,{slow,nowMs:Date.now()});
+    remember(q);
     run.seen++;
     if(run.result==='correct') run.correct++;
     return true;
   }
-  return {state,open,current,choose,confirm,
+  return {state,open,current,choose,confirm,page,browse,home,
     get resumed(){return resumed},get bank(){return bank}, get mode(){return mode},get run(){return run},
     get wrong(){return bank.questions.filter(q=>active(state.stats[q.id])).length}
   };

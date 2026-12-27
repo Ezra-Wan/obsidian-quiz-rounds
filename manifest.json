@@ -1,7 +1,7 @@
 {
   "id": "yiji-practice",
   "name": "DEV-04",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minAppVersion": "1.7.2",
   "description": "键盘刷题、错题穿插与混合复测。自动读取 Markdown 题库，也支持易记原题。",
   "author": "个人自用",

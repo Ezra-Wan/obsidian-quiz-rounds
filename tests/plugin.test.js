@@ -1,21 +1,27 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-const release=path.join(__dirname,'../dist/yiji-practice');
+const release=process.env.QUIZ_PLUGIN_DIR||path.join(__dirname,'../dist/yiji-practice');
 const markdown=['# 问题','','三颗行星','',String.fromCharCode(96).repeat(3)+'yiji-question',
  JSON.stringify({questionId:'one',stem:'离太阳最近的是？',type:'single',options:[{key:'A',text:'金星'},{key:'B',text:'水星'}],answers:['B']}),
  String.fromCharCode(96).repeat(3)].join('\n');
 
+const fakeWindow={setTimeout,clearTimeout,getComputedStyle:()=>({getPropertyValue:()=>'#aaaaaa'}),
+  addEventListener(){},removeEventListener(){}};
 class Element {
  constructor(tag='root'){
-   this.tag=tag;this.ownerDocument={createElement:x=>new Element(x)};this.children=[];
-   this.style={};this.classList={add(){},toggle(){},remove(){}};this.events={};this.attrs={};
+   this.tag=tag;this.dataset={};this.ownerDocument={defaultView:fakeWindow,createElement:x=>new Element(x)};this.children=[];
+   this.style={setProperty(){},removeProperty(){}};
+   this.classList={add:(...xs)=>{this.className=[this.className,...xs].filter(Boolean).join(' ')},toggle(){},remove(){}};this.events={};this.attrs={};
  }
  setAttribute(k,v){this.attrs[k]=v}
+ getAttribute(k){return this.attrs[k]}
+ append(...nodes){for(const n of nodes)this.appendChild(typeof n==='string'?Object.assign(new Element('text'),{textContent:n}):n)}
  appendChild(n){this.children.push(n);n.parentElement=this}
- insertBefore(n,target){this.children.splice(this.children.indexOf(target),0,n);n.parentElement=this}
+ insertBefore(n,target){if(n.parentElement)n.remove();this.children.splice(this.children.indexOf(target),0,n);n.parentElement=this}
  remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);this.parentElement=null}
  click(){if(!this.disabled)this.onclick({preventDefault(){},stopPropagation(){}})}
+ contains(node){return this.all().includes(node)}
  querySelectorAll(){return []}
  replaceChildren(...children){this.children=[];this.textContent='';for(const child of children)this.appendChild(child)}
  focus(){}
@@ -65,7 +71,7 @@ test('打包版可通过入口打开，关闭时释放监听，连续按键串�
  assert.equal(el.key('1'),true);el.key('2');el.key(' ');el.key(' ',{repeat:true});
  assert.equal(el.querySelector('.yp-result').children[0].textContent,'答对了');
  p.dialog.close();assert.equal(el.events.keydown,undefined);
- p.click();await p.dialog.ready;
+ p.action();await p.dialog.ready;
  assert.equal(p.peak,1);assert.equal(p.stored.stats.one.attempts,1);
  assert.equal(p.dialog.contentEl.querySelector('.yp-result').children[0].textContent,'答对了');
  p.dialog.contentEl.key(' ');await p.writing;
@@ -97,7 +103,7 @@ test('打包版自动导入并建立独立索引，修订时不覆盖正在作�
   await new Promise(resolve=>setTimeout(resolve,800));
   assert.equal(JSON.parse(disk.get(fileKey)).entries[0].questions[0].stem,'新题干？');
   assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'题干？');
-  p.dialog.close();p.click();await p.dialog.ready;
+  p.dialog.close();p.action();await p.dialog.ready;
   assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'新题干？');
   assert.equal(p.writes.length,0);p.onunload();
 });
@@ -141,31 +147,76 @@ test('翻题按钮和方向键共用只读浏览，空格回到草稿，回看�
   p.onunload();
 });
 
+class FakeItemView {
+  constructor(leaf){this.leaf=leaf;this.contentEl=new Element();this.containerEl=new Element()}
+}
+class FakeSettings {
+  constructor(app,plugin){this.app=app;this.plugin=plugin;this.id=plugin.manifest.id;this.containerEl=new Element()}
+}
 function studyWorkspace(){
   const {EventEmitter}=require('node:events');
   const w=new EventEmitter(),disk=new Map(),settings=new Map(),notes=new Map(),events=new EventEmitter();
-  const leaves=[],reads=[],writes=[];
-  w.trigger=w.emit;
+  const leaves=[],reads=[],writes=[],panes=[],ribbons=[],tabs=[],factories=new Map();
+  w.trigger=w.emit;w.setMaxListeners(30);
   w.onLayoutReady=fn=>fn();
-  w.getLeavesOfType=kind=>kind==='markdown'?leaves:[];
-  w.getActiveFile=()=>leaves[0]?.view.file;
+  w.getLeavesOfType=kind=>kind==='markdown'?leaves:panes.filter(l=>l.view.getViewType()===kind);
+  let active;
+  w.getActiveFile=()=>active||leaves[0]?.view.file;
+  w.leftSplit={};w.rightSplit={};w.rootSplit={};
+  function pane(scope){
+    const leaf={parent:{children:[]},getRoot:()=>scope,
+      async setViewState({type}){
+        this.view=factories.get(type)(this);
+        panes.push(this);
+        await this.view.onOpen();
+      },
+      detach(){
+        if(!panes.includes(this))return;
+        panes.splice(panes.indexOf(this),1);this.view.onClose();
+      }
+    };
+    leaf.parent.children.push(leaf);
+    return leaf;
+  }
+  w.openPopoutLeaf=opts=>{w.requestedSize=opts.size;return pane({})};
+  w.getLeftLeaf=()=>pane(w.leftSplit);w.getRightLeaf=()=>pane(w.rightSplit);
+  w.revealLeaf=leaf=>{w.revealed=leaf};
   function addNote(path,source){
-    const file={path,extension:'md'};
-    notes.set(file,source);
-    const host=new Element(),contentEl=new Element();
-    host.appendChild(contentEl);
+    const file={path,extension:'md'};notes.set(file,source);
+    const host=new Element(),contentEl=new Element();host.appendChild(contentEl);
     leaves.push({view:{file,contentEl,getMode:()=> 'source'}});
     return {file,host,contentEl};
   }
   const app={workspace:w,
-    loadLocalStorage:key=>settings.get(key),saveLocalStorage:(key,value)=>{settings.set(key,value);writes.push(value)},
+    loadLocalStorage:key=>settings.get(key),saveLocalStorage:(key,value)=>{settings.set(key,value);if(key==='study-view:visible:v1')writes.push(value)},
+    setting:{open(){},openTabById(id){this.activeTab=tabs.findLast(tab=>tab.id===id);this.activeTab.display()}},
     vault:{configDir:'.obsidian',on:events.on.bind(events),
       getMarkdownFiles:()=>[...notes.keys()],
       cachedRead:async f=>{reads.push(f.path);return notes.get(f)},
       adapter:{exists:async k=>disk.has(k),read:async k=>disk.get(k),write:async(k,v)=>disk.set(k,v)}}};
+  function wire(p,id){
+    Object.assign(p,{manifest:{id},app,registerEvent(){},
+      registerView(type,factory){factories.set(type,factory)},
+      addRibbonIcon(icon,name,click){
+        const button=new Element();button.onclick=click;this.ribbon=button;
+        button.remove=()=>{const i=ribbons.indexOf(button);if(i>=0)ribbons.splice(i,1)};
+        ribbons.push(button);return button;
+      },
+      addSettingTab(tab){tabs.push(tab)}
+    });
+    return p;
+  }
+  class TestMenu{
+    constructor(){this.items=new Map()}
+    addItem(setup){
+      let name;const item={setTitle(n){name=n;return this},setIcon(){return this},onClick:fn=>this.items.set(name,fn)};
+      setup(item);return this;
+    }
+    showAtMouseEvent(){w.menu=this.items}
+  }
   async function start(){
-    const P=getPlugin(),p=new P(app.vault);
-    p.manifest={id:'yiji-practice'};p.app=app;p.registerEvent=()=>{};
+    const P=getPlugin({ItemView:FakeItemView,PluginSettingTab:FakeSettings,Menu:TestMenu});
+    const p=wire(new P(app.vault),'yiji-practice');
     await p.onload();await nextUpdate();
     return p;
   }
@@ -175,46 +226,55 @@ function studyWorkspace(){
     w.trigger('file-menu',{addItem:fn=>fn(item)},file);
     return {click,title};
   }
-  return {start,w,events,disk,scope,addNote,app,settings,reads,writes};
+  const root=()=>panes[0]?.view.contentEl;
+  function focus(note){active=note.file;w.trigger('file-open',active)}
+  const find=cls=>root()?.querySelector('.'+cls);
+  const named=name=>root()?.all().find(e=>e.attrs['aria-label']===name||e.tag==='button'&&e.children.some(n=>n.textContent===name));
+  return {start,w,events,disk,scope,addNote,app,settings,reads,writes,panes,wire,ribbons,tabs,find,root,focus,named};
 }
 const nextUpdate=()=>new Promise(resolve=>setTimeout(resolve,15));
 
-test('仅在有效题库显示进度，收起和切换笔记不记答，重开沿用原选择，按路径打开正确题库',async()=>{
+test('常驻入口、独立浮窗、单库跟随、无题保留与草稿续练',async()=>{
   const lab=studyWorkspace();
   const first=lab.addNote('题库/A.md','甲？\nA 是\nB 否\n答案：A');
   const second=lab.addNote('题库/B.md','乙？\nA 一\nB 二\n答案：B');
   const other=lab.addNote('日记.md','不在范围');
   const p=await lab.start();
-  assert.ok(first.host.querySelector('.yp-study-row'));
-  assert.equal(other.host.children.length,1);
-  assert.equal(lab.reads.includes('日记.md'),false);
-  second.host.querySelector('.yp-practice').click();await p.dialog.ready;
+  assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
+  assert.equal(lab.w.requestedSize.width,360);
+  assert.equal(first.host.children.length,1);assert.equal(other.host.children.length,1);
+  assert.equal(lab.reads.includes('日记.md'),false);assert.equal(p.status,undefined);
+  assert.equal(lab.find('sv-count').textContent,'0 / 1');
+  assert.ok(lab.named('A'));
+  lab.focus(second);lab.focus(other);
+  assert.ok(lab.named('B'));
+  lab.find('sv-primary').click();await p.dialog.ready;
   assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'乙？');
   p.dialog.contentEl.key('2');
   lab.w.trigger('study-view:change-v1',false);
-  await p.writing;
+  await p.writing;await nextUpdate();
   assert.equal(p.dialog,null);
   assert.equal(Object.keys(p.stored.stats).length,0);
-  assert.equal(first.host.children.length,1);assert.equal(second.host.children.length,1);
-  assert.equal(p.ribbon.hidden,true);assert.equal(p.status.querySelector('.yp-launch').hidden,true);
+  assert.equal(lab.panes.length,0);assert.equal(lab.ribbons.length,1);
+  assert.equal(p.ribbon.attrs['aria-expanded'],'false');
   lab.w.trigger('study-view:change-v1','true');assert.equal(p.study.visible,false);
-  p.status.querySelector('.yp-study-toggle').click();
-  second.host.querySelector('.yp-practice').click();await p.dialog.ready;
+  p.ribbon.click();await nextUpdate();
+  lab.find('sv-primary').click();await p.dialog.ready;
   assert.equal(p.dialog.contentEl.querySelector('.yp-choices').children[1].attrs['aria-pressed'],'true');
   p.dialog.contentEl.key(' ');p.dialog.close();await p.writing;
-  assert.equal(first.host.querySelector('.yp-study-count').textContent,'已练 0 / 1');
-  assert.equal(second.host.querySelector('.yp-study-count').textContent,'已练 1 / 1');
-  second.host.querySelector('.yp-fold').click();
+  assert.equal(lab.find('sv-count').textContent,'1 / 1');lab.focus(first);
+  assert.equal(lab.find('sv-count').textContent,'0 / 1');
+  lab.find('sv-fold').click();await nextUpdate();
   assert.deepEqual(lab.writes,[true,false]);
   assert.equal(lab.settings.get('study-view:visible:v1'),false);
-  p.onunload();
+  p.onunload();assert.equal(lab.ribbons.length,0);
   const next=await lab.start();
-  assert.equal(next.study.visible,false);
-  next.commands['toggle-study-view']();
-  assert.equal(second.host.children.length,2);
-  lab.w.trigger('layout-change');assert.equal(second.host.children.length,2);
-  next.onunload();assert.equal(second.host.children.length,1);
+  assert.equal(next.study.visible,false);assert.equal(lab.panes.length,0);
+  next.commands['toggle-study-view']();await nextUpdate();
+  lab.w.trigger('layout-change');assert.equal(lab.panes.length,1);
+  next.onunload();assert.equal(lab.panes.length,0);
 });
+
 
 test('右键选定范围与学习视图分开保留，目录改名迁移排除项，关闭时仍可加入',async()=>{
   const lab=studyWorkspace(),folder={path:'课程',children:[]};
@@ -227,7 +287,8 @@ test('右键选定范围与学习视图分开保留，目录改名迁移排除�
   lab.scope(folder).click();await p.scopeWrites;await nextUpdate();
   assert.equal(a.host.children.length,1);
   p.commands['toggle-study-view']();
-  assert.equal(a.host.children.length,2);assert.equal(b.host.children.length,2);
+  await nextUpdate();assert.equal(a.host.children.length,1);assert.equal(b.host.children.length,1);
+  assert.equal(lab.panes.length,1);assert.ok(lab.named('甲'));
   assert.equal(lab.scope(b.file).title,'移出学习范围');
   lab.scope(b.file).click();await p.scopeWrites;
   assert.equal(b.host.children.length,1);
@@ -237,7 +298,7 @@ test('右键选定范围与学习视图分开保留，目录改名迁移排除�
   const next=await lab.start();
   assert.equal(next.inScope('学习/甲.md'),true);assert.equal(next.inScope('学习/乙.md'),false);
   assert.equal(next.inScope('课程/甲.md'),false);
-  assert.equal(a.host.children.length,2);assert.equal(b.host.children.length,1);
+  assert.equal(a.host.children.length,1);assert.equal(b.host.children.length,1);assert.ok(lab.named('甲'));
   assert.equal(next.writes.length,0);
   next.onunload();
 });
@@ -247,56 +308,46 @@ if(process.env.RECALL_ROUNDS_ENTRY){
   const mod={exports:{}};
   vm.compileFunction(fs.readFileSync(process.env.RECALL_ROUNDS_ENTRY,'utf8'),['module','require'])(mod,id=>{
     assert.equal(id,'obsidian');
-    return {Plugin:class{}};
+    return {Plugin:class{},ItemView:FakeItemView,PluginSettingTab:FakeSettings};
   });
-  for(const first of ['quiz','recall'])test('两插件联动，先加载 '+first+'，开关去重、收起和卸载互不丢记录',async()=>{
+  for(const first of ['quiz','recall'])test('先加载 '+first+' 时图标、窗格、设置均只有一个，卸载后另一插件接管',async()=>{
     const lab=studyWorkspace(),otherVault=studyWorkspace();
     const note=lab.addNote('题库/示例.md','判断？\nA 对\nB 错\n答案：A');
-    const peer=new mod.exports();
-    const bar=new Element();
-    bar.ownerDocument.querySelectorAll=()=>[];
-    Object.assign(peer,{app:lab.app,bar,guideLang:'zh',guideBlocks:new Set(),idx:new Map(),
-      obs:{disconnect(){},observe(){}},s:{marks:{q1:2},decks:[],options:{}},
-      registerEvent(){},addCommand(){},targets:new WeakMap()});
-    const changes=[];
-    lab.w.on('study-view:change-v1',value=>changes.push(value));
+    const peer=lab.wire(new mod.exports(),'xigai-mirror');
+    const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
+    Object.assign(peer,{document:doc,guideLang:'zh',guideBlocks:new Set(),idx:new Map(),items:[{members:[1],qs:[{key:'q1'},{key:'q2'}]}],
+      obs:{disconnect(){},observe(){}},s:{marks:{q1:2},skip:{},sections:{},decks:[{id:1,name:'随手背'}],options:{}},
+      addCommand(){},targets:new WeakMap()});
+    const changes=[];lab.w.on('study-view:change-v1',value=>changes.push(value));
     const isolated=await otherVault.start();
     if(first==='recall')peer.registerStudyView();
     const quiz=await lab.start();
     if(first==='quiz')peer.registerStudyView();
-    assert.equal(quiz.status.querySelector('.yp-study-toggle').hidden,true);
-    assert.equal(peer.studyVisible,true);
-    assert.equal(note.host.children.length,2);
-    note.host.querySelector('.yp-fold').click();
-    assert.equal(peer.studyVisible,false);assert.equal(quiz.study.visible,false);
-    assert.equal(quiz.status.hidden,true);
-    assert.equal(peer.studyToggle.attrs['aria-pressed'],'false');
-    assert.equal(isolated.study.visible,true);
-    peer.studyToggle.click();
-    assert.equal(quiz.study.visible,true);
-    assert.equal(note.host.children.length,2);
-    assert.equal(quiz.status.querySelector('.yp-study-toggle').hidden,true);
-    const sidebar=new Element();peer.panels(sidebar);sidebar.querySelector('.xr-hide-study').click();
-    assert.equal(quiz.study.visible,false);
+    await nextUpdate();
+    assert.equal(lab.ribbons.length,1);assert.equal(lab.tabs.length,1);
+    assert.equal(lab.panes.length,1);assert.equal(peer.studyVisible,true);
     assert.equal(note.host.children.length,1);
-    assert.deepEqual(changes,[false,true,false]);assert.deepEqual(lab.writes,changes);
-    assert.equal(quiz.writes.length,0);
-    assert.deepEqual(peer.s.marks,{q1:2});
-    if(first==='recall'){
-      quiz.onunload();
-      peer.studyToggle.click();
-      assert.equal(peer.studyVisible,true);assert.equal(quiz.study.visible,false);
-      peer.onunload();
-    }else{
-      peer.onunload();
-      assert.equal(quiz.status.querySelector('.yp-study-toggle').hidden,false);
-      assert.equal(quiz.status.hidden,false);
-      quiz.status.querySelector('.yp-study-toggle').click();
-      assert.equal(quiz.study.visible,true);assert.equal(peer.studyVisible,false);
-      quiz.onunload();
-    }
-    isolated.onunload();
-    assert.deepEqual(changes,[false,true,false,true]);assert.deepEqual(lab.writes,changes);
+    assert.ok(lab.find('sv-quiz'));assert.ok(lab.find('sv-recall'));
+    assert.ok(lab.named('随机抽背'));assert.ok(lab.named('开始练习'));
+    lab.named('组库').click();assert.equal(lab.find('sv-recall').hidden,true);
+    peer.version=2;peer.paint();assert.equal(lab.find('sv-recall').hidden,true);
+    lab.find('sv-back').click();assert.equal(lab.find('sv-recall').hidden,false);
+    lab.find('sv-fold').click();await nextUpdate();
+    assert.equal(peer.studyVisible,false);assert.equal(quiz.study.visible,false);
+    assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,0);
+    assert.equal(isolated.study.visible,true);
+    lab.ribbons[0].click();await nextUpdate();
+    assert.equal(quiz.study.visible,true);assert.equal(lab.panes.length,1);
+    assert.deepEqual(changes,[false,true]);assert.deepEqual(lab.writes,changes);
+    assert.equal(quiz.writes.length,0);assert.deepEqual(peer.s.marks,{q1:2});
+    const [owner,other]=first==='quiz'?[quiz,peer]:[peer,quiz];
+    owner.onunload();await nextUpdate();
+    assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
+    assert.ok(lab.find(first==='quiz'?'sv-recall':'sv-quiz'));
+    assert.equal(lab.find(first==='quiz'?'sv-quiz':'sv-recall'),undefined);
+    lab.ribbons[0].click();await nextUpdate();
+    assert.equal(lab.panes.length,0);assert.deepEqual(changes,[false,true,false]);
+    other.onunload();isolated.onunload();assert.equal(lab.ribbons.length,0);
   });
 }
 
@@ -449,5 +500,196 @@ test('图片加载失败时不把等待算成慢答，也不阻断选择与提�
   el.key('1');el.key(' ');await p.writing;
   assert.equal(el.querySelector('.yp-result').children[0].textContent,'答对了');
   assert.equal(Object.keys(p.stored.models).length,0);
+  p.onunload();
+});
+
+const groupFile='.obsidian/plugins/yiji-practice/study-groups.json';
+const bankKey=path=>'plain:'+encodeURIComponent(path);
+function tick(lab,title,value){
+  const box=lab.named(title);
+  assert.ok(box,'找不到 '+title);
+  assert.ok(!box.disabled);
+  box.checked=value;box.onchange();
+}
+test('打包版跨组勾选、错题分布、可关闭提示、单库切换和下次续用',async()=>{
+  const lab=studyWorkspace();
+  const raw='行星？\nA. 水星\nB. 月球\n答案：A';
+  const a=lab.addNote('题库/总题.md',raw);
+  const b=lab.addNote('题库/分章.md',raw+'\n---\n卫星？\nA. 月球\nB. 地球\n答案：A');
+  const c=lab.addNote('题库/代数.md','一加一？\nA. 一\nB. 二\n答案：B');
+  const ids=[a,b,c].map(n=>bankKey(n.file.path));
+  const groups=[{id:'g-science',name:'天文题',ids:ids.slice(0,2)},{id:'g-math',name:'数学题',ids:ids.slice(2)}];
+  lab.disk.set(groupFile,JSON.stringify({version:1,groups,picks:{}}));
+  const p=await lab.start();
+  lab.named('组库').click();
+  assert.equal(lab.named('勾选整组 天文题').indeterminate,true);
+  tick(lab,'勾选整组 天文题',true);
+  assert.equal(lab.find('sv-count').textContent,'0 / 2');
+  assert.ok(lab.find('sv-hint'));lab.named('关闭提示').click();
+  tick(lab,'勾选整组 数学题',true);
+  assert.equal(lab.find('sv-count').textContent,'0 / 3');
+  assert.equal(lab.find('sv-hint'),undefined);
+  lab.find('sv-back').click();lab.focus(c);
+  assert.equal(lab.find('sv-count').textContent,'0 / 3');
+  lab.find('sv-primary').click();await p.dialog.ready;
+  p.dialog.contentEl.key('2');p.dialog.contentEl.key(' ');
+  p.dialog.close();await p.writing;await p.groupWrites;
+  assert.equal(lab.find('sv-count').textContent,'1 / 3');
+  lab.named('错题本').click();
+  assert.equal(lab.find('sv-error-count').children[0].textContent,'1');
+  assert.ok(!lab.named('练习「天文题」错题').disabled);
+  assert.ok(lab.named('练习「数学题」错题').disabled);
+  assert.equal(lab.root().all().filter(n=>n.className==='sv-mini').length,2);
+  lab.named('全部题库').click();
+  assert.equal(lab.find('sv-error-count').children[0].textContent,'1');
+  lab.named('练这 1 道错题').click();await p.dialog.ready;
+  assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'行星？');
+  p.dialog.close();
+  lab.find('sv-back').click();lab.named('组库').click();lab.named('回到单库').click();
+  assert.equal(lab.find('sv-count').textContent,'0 / 1');
+  await p.groupWrites;
+  const saved=JSON.parse(lab.disk.get(groupFile));
+  assert.equal(saved.combined,false);
+  assert.deepEqual(saved.picks['g-science'],ids.slice(0,2));
+  assert.deepEqual(saved.picks['g-math'],ids.slice(2));
+  assert.ok(saved.tips.includes('dedupe'));
+  p.onunload();
+  const next=await lab.start();
+  lab.named('组库').click();
+  assert.equal(lab.named('勾选整组 天文题').checked,true);
+  assert.equal(lab.named('勾选整组 数学题').checked,true);
+  assert.equal(lab.find('sv-hint'),undefined);
+  next.onunload();
+});
+test('打包版新建选择题组只存选择关系，冲突未解决前不开练，选完按指定来源判分',async()=>{
+  const lab=studyWorkspace(),q='一加一？\nA. 一\nB. 二\n答案：';
+  lab.addNote('题库/A.md',q+'A');lab.addNote('题库/B.md',q+'B');
+  const p=await lab.start();
+  lab.named('组库').click();lab.named('新建组').click();
+  const field=lab.find('sv-field');field.value='数学';field.oninput();
+  tick(lab,'A',true);tick(lab,'B',true);
+  lab.named('保存分组').click();tick(lab,'勾选整组 数学',true);
+  lab.find('sv-primary').click();assert.ok(!p.dialog);
+  assert.equal(lab.find('sv-title').textContent,'选择答案来源');
+  assert.ok(lab.named('题库/A.md'));lab.named('题库/B.md').click();
+  await p.dialog.ready;
+  p.dialog.contentEl.key('2');p.dialog.contentEl.key(' ');
+  assert.equal(p.dialog.contentEl.querySelector('.yp-result').children[0].textContent,'答对了');
+  p.dialog.close();await p.writing;await p.groupWrites;
+  const saved=JSON.parse(lab.disk.get(groupFile));
+  assert.equal(saved.groups.length,1);assert.equal(saved.groups[0].name,'数学');
+  assert.equal(JSON.stringify(saved).includes('一加一'),false);
+  p.onunload();
+});
+test('打包版设置齿轮能打开原生设置，个性化和题库偏好分开存放',async()=>{
+  const lab=studyWorkspace();
+  lab.addNote('题库/测试.md','判断？\nA 对\nB 错\n答案：B');
+  const p=await lab.start();
+  lab.find('sv-settings').click();await nextUpdate();
+  const tab=lab.app.setting.activeTab;
+  assert.equal(tab.name,'学习区');assert.equal(tab.page,'quiz');
+  const layout=tab.containerEl.all().find(n=>n.attrs['aria-label']==='选项快捷键');
+  layout.value='QWER';layout.onchange();await p.groupWrites;
+  assert.equal(JSON.parse(lab.disk.get(groupFile)).layout,'QWER');
+  tab.triggers.get('look').click();assert.equal(tab.page,'look');
+  const input=tab.look.all().find(n=>n.type==='color');
+  input.value='#4488ff';input.onchange();
+  assert.equal(lab.settings.get('study-view:look:v2').color,'#4488ff');
+  assert.equal(p.writes.length,0);tab.hide();
+  lab.find('sv-primary').click();await p.dialog.ready;
+  p.dialog.contentEl.key('w');p.dialog.contentEl.key(' ');
+  assert.equal(p.dialog.contentEl.querySelector('.yp-result').children[0].textContent,'答对了');
+  p.dialog.close();await p.writing;p.onunload();
+});
+test('不兼容的分组数据保护原件，仍能练习',async()=>{
+  const lab=studyWorkspace();
+  lab.addNote('题库/01.md','题目？\nA 对\nB 错\n答案：A');
+  lab.disk.set(groupFile,'{"version":22}');
+  const p=await lab.start();
+  assert.equal(p.groupsLocked,true);
+  lab.named('组库').click();
+  tick(lab,'勾选整组 我的题库',true);
+  lab.find('sv-primary').click();await p.dialog.ready;
+  assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'题目？');
+  p.dialog.close();await p.groupWrites;
+  assert.equal(lab.disk.get(groupFile),'{"version":22}');p.onunload();
+});
+
+if(process.env.STUDY_DEMO_VAULT&&process.env.RECALL_ROUNDS_ENTRY){
+  test('只读验收样本，两个插件在模拟工作区启动，3+2 道选择、2 道背诵、共用设置与抽背跳转',async()=>{
+    const lab=studyWorkspace(),w=lab.w;
+    const read=relative=>fs.readFileSync(path.join(process.env.STUDY_DEMO_VAULT,relative),'utf8');
+    const first='题库/01 图形与公式.md',second='题库/02 自动识别.md';
+    const original=read(first);
+    const a=lab.addNote(first,original),b=lab.addNote(second,read(second));
+    const config=JSON.parse(read('.obsidian/plugins/xigai-mirror/data.json'));
+    const notices=[],mod={exports:{}};
+    vm.compileFunction(fs.readFileSync(process.env.RECALL_ROUNDS_ENTRY,'utf8'),['module','require','MutationObserver'])(mod,id=>{
+      assert.equal(id,'obsidian');
+      return {Plugin:class{},ItemView:FakeItemView,PluginSettingTab:FakeSettings,getLanguage:()=>'zh',
+        Notice:class{constructor(msg){notices.push(msg)}}};
+    },class{disconnect(){}observe(){}});
+    const docs=new Element();docs.ownerDocument.querySelectorAll=()=>[];
+    w.containerEl=docs;
+    const all=w.getLeavesOfType('markdown'),leaf=all[0];
+    lab.app.vault.getAbstractFileByPath=path=>all.find(l=>l.view.file.path===path)?.view.file;
+    w.getMostRecentLeaf=()=>leaf;w.setActiveLeaf=item=>{w.activeLeaf=item};
+    leaf.getViewState=()=>({state:{mode:'source',source:true}});
+    Object.assign(leaf.view,{getViewType:()=>'markdown',getViewData:()=>original,
+      setEphemeralState:({line})=>{w.jumped=line},editor:{setCursor(){},scrollIntoView(){}}});
+    const peer=lab.wire(new mod.exports(),'xigai-mirror');
+    Object.assign(peer,{async loadData(){return structuredClone(config)},async saveData(s){this.localCopy=s},
+      registerDomEvent(){},addCommand(){}});
+    await peer.onload();
+    const quiz=await lab.start();await nextUpdate();
+    assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
+    assert.equal(lab.find('sv-quiz').querySelector('.sv-count').textContent,'0 / 3');
+    assert.equal(peer.stats(peer.items.filter(c=>c.members.includes(1))).n,2);
+    assert.ok(lab.named('随机抽背'));assert.ok(lab.named('开始练习'));
+    lab.named('随机抽背').click();await nextUpdate();
+    assert.ok(original.split('\n')[w.jumped]?.startsWith('### '),JSON.stringify(notices));
+    lab.focus(b);assert.equal(lab.find('sv-quiz').querySelector('.sv-count').textContent,'0 / 2');
+    lab.focus(a);lab.named('开始练习').click();await quiz.dialog.ready;
+    const body=quiz.dialog.contentEl;
+    assert.ok(body.querySelector('.yp-stem'));assert.equal(body.querySelector('.yp-choices').children.length,4);
+    quiz.dialog.close();
+    lab.named('组库').click();tick(lab,'勾选整组 我的题库',true);
+    assert.equal(lab.find('sv-quiz').querySelector('.sv-count').textContent,'0 / 5');lab.find('sv-back').click();
+    const tab=lab.tabs[0];
+    tab.display();
+    assert.deepEqual([...tab.triggers.keys()],['quiz','recall','look']);
+    assert.ok(tab.containerEl.querySelector('.sv-options-quiz'));
+    assert.ok(tab.containerEl.querySelector('.xr-settings-page'));
+    assert.ok(tab.look.querySelector('.xr-look-prefs'));
+    tab.hide();
+    assert.deepEqual(quiz.writes,[]);assert.equal(read(first),original);
+    quiz.onunload();peer.onunload();
+  });
+}
+
+test('从独立浮窗移到右侧栏，关闭后沿用位置，手动关闭窗格仍能从左栏恢复',async()=>{
+  const lab=studyWorkspace();
+  lab.addNote('题库/练习.md','选择？\nA 是\nB 否\n答案：A');
+  const p=await lab.start(),w=lab.w;
+  lab.find('sv-move').click();
+  assert.deepEqual([...w.menu.keys()],['独立浮窗','文件列表下方','右侧栏','笔记下方']);
+  w.menu.get('右侧栏')();await nextUpdate();
+  assert.equal(lab.panes.length,1);assert.equal(lab.panes[0].getRoot(),w.rightSplit);
+  assert.equal(lab.settings.get('study-view:position:v2').side,'right');
+  lab.ribbons[0].click();await nextUpdate();assert.equal(lab.panes.length,0);
+  lab.ribbons[0].click();await nextUpdate();
+  assert.equal(lab.panes[0].getRoot(),w.rightSplit);assert.ok(lab.named('开始练习'));
+  lab.panes[0].detach();await new Promise(resolve=>setTimeout(resolve,125));
+  assert.equal(p.study.visible,false);assert.equal(lab.ribbons.length,1);
+  lab.ribbons[0].click();await nextUpdate();
+  assert.equal(lab.panes.length,1);assert.equal(lab.panes[0].getRoot(),w.rightSplit);
+  p.onunload();
+});
+test('宿主不允许弹出窗口时，学习区仍能从左侧打开',async()=>{
+  const lab=studyWorkspace();
+  lab.w.openPopoutLeaf=()=>{throw Error('disabled')};
+  const p=await lab.start();
+  assert.equal(lab.panes.length,1);assert.equal(lab.panes[0].getRoot(),lab.w.leftSplit);
+  assert.equal(lab.ribbons.length,1);assert.ok(lab.named('添加题库'));
   p.onunload();
 });

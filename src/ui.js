@@ -2,7 +2,7 @@
 const {practice,layouts,modes,keyset,secret}=require('./session');
 
 const {createTimer}=require('./latency');
-function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
+function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hints){
   let clearExplanation;
   const doc=root.ownerDocument;
   const app=practice(banks,data);
@@ -38,6 +38,14 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
     b.type='button'; b.onclick=fn;
     return b;
   }
+  function hint(parent,id,message){
+    if(hints&&!hints.visible(id))return;
+    const row=el(parent,'div','yp-caption yp-hint');
+    el(row,'span','',message);
+    if(!hints)return;
+    const close=button(row,'yp-away','×',()=>{hints.dismiss(id);row.remove();root.focus({preventScroll:true})});
+    close.title='关闭提示';close.setAttribute('aria-label','关闭提示');
+  }
   function select(parent,label,values,initial,fn){
     const s=el(parent,'select','yp-select');
     s.setAttribute('aria-label',label);
@@ -47,11 +55,11 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
     s.value=initial; s.onchange=()=>fn(s.value);
     return s;
   }
-  function changed(next=false) {
+  function changed(next=false,graded=false) {
     const n=++revision;
     warning='';
     // A snapshot prevents later keypresses mutating an in-flight save.
-    const commit=async()=>save(JSON.parse(JSON.stringify(state)));
+    const commit=async()=>save(JSON.parse(JSON.stringify(state)),graded);
     commit().catch(()=>{
       if(!disposed && n===revision){
         warning='进度暂未保存，请检查本地存储。';
@@ -61,7 +69,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
     draw(next);
   }
   function open(mode,id=app.bank.id,again=false){
-    app.open(id,mode,again); panel=false; seq=[]; changed(true); startTimer();
+    app.open(id,mode,again); hints?.mode(mode); panel=false; seq=[]; changed(true); startTimer();
   }
   function choose(index){
     if(app.page().kind!=='live'||app.run.result)return;
@@ -81,7 +89,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
     if(!moving && !app.run.unknown && !app.run.selected.length)return;
     if(doc.hidden||doc.hasFocus?.()===false)inactive();
     if(app.confirm(moving?null:timer.finish())) {
-      changed(moving);
+      changed(moving,!moving);
       if(moving)startTimer();
       if(!moving)revealFeedback();
     }
@@ -174,11 +182,11 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
       const row=el(root,'div','yp-panel');
       const group=el(row,'div','yp-presets');
       for(const name of Object.keys(layouts)){
-        const btn=button(group,'yp-preset',name,()=>{state.layout=name;seq=[];changed()});
+        const btn=button(group,'yp-preset',name,()=>{state.layout=name;hints?.layout(name);seq=[];changed()});
         btn.setAttribute('aria-pressed',String(state.layout===name));
       }
       button(row,'yp-link','完成',()=>showKeys(false));
-      el(row,'p','yp-caption','单选可改选，多选再按取消。空格确认或继续，← → 翻题，浏览时按空格返回。');
+      hint(row,'keyboard','单选可改选，多选再按取消。空格确认，← → 翻题。');
     }
     const line=el(root,'div','yp-line');
     const done=Math.min(round.total,round.done+Number(!!run.result && !round.extra));
@@ -262,10 +270,11 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia){
         const note=el(section,'div','yp-note',q.explanation);
         if(renderExplanation)clearExplanation=renderExplanation(note,q);
       }
-      if(mode==='wrong')el(body,'p','yp-caption','多次答对后，题目会自动移出错题本。');
+      if(mode==='wrong')hint(body,'retire','多次答对后，题目会自动移出错题本。');
+      else if(hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　空格确认　← → 翻题');
     }
     for(const item of old.values())item.dispose();
-    if(skipped) el(body,'p','yp-caption','已跳过 '+skipped+' 项无法识别或重复的内容。');
+    if(skipped)hint(body,'skipped','已跳过 '+skipped+' 项无法识别或重复的内容。');
     el(root,'div','yp-warning',warning).setAttribute('role','alert');
     root.focus({preventScroll:true});root.scrollTop=scroll;
   }

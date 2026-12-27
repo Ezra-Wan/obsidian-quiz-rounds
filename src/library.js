@@ -1,6 +1,7 @@
 'use strict';
 const {parseMarkdown}=require('./markdown');
 const {readBanks}=require('./bank');
+const {signature,answerKey}=require('./collections');
 const {allowed,includesPath}=require('./scope');
 
 function eligible(path) {
@@ -58,10 +59,16 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       skipped+=parsed.skipped;
       const issue=parsed.markerErrors?.[0];
       if(issue&&!markerWarning)markerWarning=path+' 第 '+issue.line+' 行，'+issue.reason+'。已跳过不完整的区域。';
-      const seen=new Set(),questions=[];
+      // An automatic question id deliberately survives answer corrections.
+      // Keep contradictory copies so the learner can choose the source.
+      const seen=new Map(),questions=[];
       for (const q of parsed.questions){
-        if (seen.has(q.id)){skipped++;continue}
-        seen.add(q.id);questions.push(q);
+        let copies=seen.get(q.id);
+        if(!copies)seen.set(q.id,copies=[]);
+        if(copies.some(prev=>signature(prev)===signature(q)&&answerKey(prev)===answerKey(q))){
+          skipped++;continue;
+        }
+        copies.push(q);questions.push(q);
       }
       if(!questions.length){
         // A temporarily empty / unfinished quiz must not lose a renamed bank's ID.

@@ -35,6 +35,39 @@ function joinStudyArea(plugin,api,part){
   };
 }
 
+// One registration per host icon library. Both plugins can provide Learn
+// independently, and another workspace can still be using the same artwork.
+function acquireRoundsIcon({addIcon,removeIcon}){
+  const fallback={id:'book-open-check'};
+  if(typeof addIcon!=='function')return fallback;
+  const id='rounds-learn-mark';
+  const key=Symbol.for('rounds.learn.mark.owners.v1');
+  const owners=globalThis[key]??=new Map();
+  if(!owners.has(addIcon)){
+    // The approved 24-unit drawing, scaled for Obsidian's 100-unit icon box.
+    try{
+      addIcon(id,`<g class="sv-rounds-mark" transform="scale(4.166666667)">
+  <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M2.75 11.15 A9.3 9.3 0 1 0 11.33 2.72" stroke-width="2.53"/>
+    <path d="M9.1 8.3 V16.6 M9.1 13.97 C9.1 10.56 11.76 8.15 15.07 8.15" stroke-width="2.92"/>
+  </g>
+  <circle stroke="none" cx="5.45" cy="5.4" r="1.64" fill="currentColor"/>
+</g>`);
+    }catch{
+      if(!owners.size)delete globalThis[key];
+      return fallback;
+    }
+  }
+  owners.set(addIcon,(owners.get(addIcon)||0)+1);
+  return {id,release(){
+    const left=owners.get(addIcon)-1;
+    if(left){owners.set(addIcon,left);return}
+    owners.delete(addIcon);
+    if(!owners.size)delete globalThis[key];
+    removeIcon?.(id);
+  }};
+}
+
 function studySurface(plugin,api,primary){
   const {app}=plugin,w=app.workspace;
   const {ItemView,PluginSettingTab,setIcon,Menu,Notice}=api;
@@ -212,8 +245,8 @@ function studySurface(plugin,api,primary){
   }
 
   // The left launcher remains available even when all study controls are off.
-  // Temporary built-in artwork until the Rounds mark is approved.
-  const launcherIcon='book-open-check';
+  const mark=acquireRoundsIcon(api);
+  const launcherIcon=mark.id;
   const ribbon=plugin.addRibbonIcon?.(launcherIcon,title(),activate);
   if(ribbon){
     ribbon.classList.add('sv-launcher');
@@ -251,7 +284,7 @@ function studySurface(plugin,api,primary){
     if(missing){
       if(!alternative){
         alternative=button(doc.body,'sv-launcher sv-fallback',title(),activate,launcherIcon);
-        if(setIcon)elem(alternative,'span','sv-launcher-text',title());
+        if(alternative.firstElementChild)elem(alternative,'span','sv-launcher-text',title());
       }
       decorate(alternative);
     }else{alternative?.remove();alternative=null}
@@ -458,6 +491,7 @@ function studySurface(plugin,api,primary){
       alternative?.remove();ribbon?.remove?.();
       parts.clear();view?.reconcile();tab?.hide();
       for(const leaf of leaves().slice())if(leaf.view?.getViewType?.()===type)leaf.detach();
+      mark.release?.();
     }
   };
 }

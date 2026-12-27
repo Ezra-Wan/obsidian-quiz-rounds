@@ -153,7 +153,22 @@ class FakeItemView {
 class FakeSettings {
   constructor(app,plugin){this.app=app;this.plugin=plugin;this.id=plugin.manifest.id;this.containerEl=new Element()}
 }
-function studyWorkspace(){
+function iconLibrary(){
+  const marks=new Map(),removed=[];
+  const api={
+    addIcon(id,svg){
+      if(marks.has(id))throw Error('duplicate registration');
+      marks.set(id,svg);
+    },
+    removeIcon(id){marks.delete(id);removed.push(id)},
+    setIcon(el,id){
+      if(!marks.has(id))return;
+      const svg=new Element('svg');svg.icon=id;el.appendChild(svg);
+    }
+  };
+  return {marks,removed,api};
+}
+function studyWorkspace(iconApi={}){
   const {EventEmitter}=require('node:events');
   const w=new EventEmitter(),disk=new Map(),settings=new Map(),notes=new Map(),events=new EventEmitter();
   const leaves=[],reads=[],writes=[],panes=[],ribbons=[],tabs=[],factories=new Map();
@@ -223,7 +238,7 @@ function studyWorkspace(){
     showAtMouseEvent(){w.menu=this.items}
   }
   async function start(stored){
-    const P=getPlugin({ItemView:FakeItemView,PluginSettingTab:FakeSettings,Menu:TestMenu});
+    const P=getPlugin({ItemView:FakeItemView,PluginSettingTab:FakeSettings,Menu:TestMenu,...iconApi});
     const p=wire(new P(app.vault),'yiji-practice');
     if(stored)p.stored=structuredClone(stored);
     await p.onload();await nextUpdate();
@@ -314,13 +329,14 @@ test('右键选定范围与学习视图分开保留，目录改名迁移排除�
 
 // Optional local integration run. The runtime has no import or path to any peer.
 if(process.env.RECALL_ROUNDS_ENTRY){
+  const icons=iconLibrary();
   const mod={exports:{}};
   vm.compileFunction(fs.readFileSync(process.env.RECALL_ROUNDS_ENTRY,'utf8'),['module','require'])(mod,id=>{
     assert.equal(id,'obsidian');
-    return {Plugin:class{},ItemView:FakeItemView,PluginSettingTab:FakeSettings};
+    return {Plugin:class{},ItemView:FakeItemView,PluginSettingTab:FakeSettings,...icons.api};
   });
   for(const first of ['quiz','recall'])test('先加载 '+first+' 时图标、窗格、设置均只有一个，卸载后另一插件接管',async()=>{
-    const lab=studyWorkspace(),otherVault=studyWorkspace();
+    const lab=studyWorkspace(icons.api),otherVault=studyWorkspace(icons.api);
     const note=lab.addNote('题库/示例.md','判断？\nA 对\nB 错\n答案：A');
     const peer=lab.wire(new mod.exports(),'xigai-mirror');
     const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
@@ -340,6 +356,9 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     };
     assert.equal(learn().name,'Learn · 打开学习面板');
     const original=learn();
+    assert.equal(icons.marks.size,1);
+    assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
+    assert.equal(otherVault.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(lab.panes.length,1);assert.equal(peer.studyVisible,true);
     assert.equal(note.host.children.length,1);
     assert.ok(lab.find('sv-quiz'));assert.ok(lab.find('sv-recall'));
@@ -360,6 +379,8 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     const [owner,other]=first==='quiz'?[quiz,peer]:[peer,quiz];
     owner.onunload();await nextUpdate();
     assert.notEqual(learn(),original);
+    assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
+    assert.equal(icons.marks.size,1);
     await original.callback();await learn().callback();
     assert.deepEqual(changes,[false,true]);
     assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
@@ -367,7 +388,9 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(lab.find(first==='quiz'?'sv-quiz':'sv-recall'),undefined);
     lab.ribbons[0].click();await nextUpdate();
     assert.equal(lab.panes.length,0);assert.deepEqual(changes,[false,true,false]);
-    other.onunload();isolated.onunload();assert.equal(lab.ribbons.length,0);
+    other.onunload();assert.equal(lab.ribbons.length,0);
+    assert.equal(icons.marks.size,1);
+    isolated.onunload();assert.equal(icons.marks.size,0);
     assert.ok(![...lab.palette.values()].some(c=>/learn/i.test(c.name)));
   });
 }
@@ -754,6 +777,37 @@ test('宿主不允许弹出窗口时，学习区仍能从左侧打开',async()=>
   p.onunload();
 });
 
+test('左上点 Rounds 标志用于 Learn、页签和个性化预览，保留用户颜色及尺寸',async()=>{
+  const icons=iconLibrary(),lab=studyWorkspace(icons.api);
+  const saved={color:'#a24744',size:22,fontSize:16};
+  lab.settings.set('study-view:look:v2',saved);
+  lab.addNote('题库/甲.md','选择？\nA 是\nB 否\n答案：A');
+  const p=await lab.start(),id='rounds-learn-mark';
+  assert.equal(icons.marks.size,1);
+  const svg=icons.marks.get(id);
+  assert.ok(svg.includes('class="sv-rounds-mark"'));
+  assert.ok(svg.includes('scale(4.166666667)'));
+  assert.ok(svg.includes('cx="5.45" cy="5.4" r="1.64"'));
+  assert.ok(svg.includes('M2.75 11.15 A9.3 9.3 0 1 0 11.33 2.72'));
+  assert.ok(svg.includes('stroke="currentColor"'));
+  assert.equal(lab.ribbons[0].icon,id);
+  assert.equal(lab.panes[0].view.getIcon(),id);
+  const tab=lab.tabs[0];assert.equal(tab.icon,id);
+  tab.display();tab.triggers.get('look').click();
+  assert.equal(tab.look.querySelector('.sv-preview').children[0].icon,id);
+  assert.deepEqual(lab.settings.get('study-view:look:v2'),saved);
+  assert.equal(p.writes.length,0);
+  tab.hide();p.onunload();
+  assert.equal(icons.marks.size,0);assert.deepEqual(icons.removed,[id]);
+});
+test('图标库不可用时使用原生入口，仍可打开 Learn',async()=>{
+  const lab=studyWorkspace({addIcon(){throw Error('unsupported')}});
+  const p=await lab.start();
+  assert.equal(lab.ribbons[0].icon,'book-open-check');
+  await p.commands['open-learn']();
+  assert.equal(lab.panes.length,1);
+  p.onunload();
+});
 test('搜索 Learn 打开或唤回原面板，不重复创建、不关闭作答、不重置当前页面',async()=>{
   const lab=studyWorkspace();
   lab.settings.set('study-view:visible:v1',false);

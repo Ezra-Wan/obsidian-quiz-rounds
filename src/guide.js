@@ -81,9 +81,8 @@ function quizLesson(layout) {
     hints:['左侧栏的圆形 R','题库名右侧的三角形','也可以按 '+keys.split('').join('、'),'还可以改选'],
     panel({rect,text,icon,fg,muted}){
       icon(22,46,'M3 6l2 2 4-5 M12 6h9 M3 14l2 2 4-5 M12 14h9 M12 21h9');
-      text(46,60,'选择题',14,muted,600);
-      icon(278,47,'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',muted,15);
-      text(298,60,'组库',13,muted,500);
+      icon(227,47,'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',muted,15);
+      text(324,60,'选择出题范围',13,muted,500,'end');
       text(22,97,'行星小测',16,fg,600);
       icon(95,84,'M6 9l6 6 6-6',muted,15);text(235,97,'0 / 2',14,fg,500,'end');
       rect(22,108,213,6,'#4a4a4d',3);

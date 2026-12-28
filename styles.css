@@ -520,9 +520,9 @@ body .sv-prefs input[type=color]{margin:0;cursor:pointer;width:22px;height:22px;
 .sv-panel .sv-symbol,.sv-prefs .sv-symbol{display:inline-flex;justify-content:center;align-items:center;flex:none}
 .sv-panel .sv-symbol svg,.sv-prefs .sv-symbol svg{width:16px;height:16px;stroke-width:1.85}
 .sv-panel .sv-kind>.sv-symbol{
-  color:var(--accent,var(--text-muted));margin-inline-end:2px;pointer-events:none
+  color:var(--accent,var(--text-muted));margin-inline-end:2px;cursor:default
 }
-.sv-panel .sv-kind>.sv-symbol svg{width:15px;height:15px;stroke-width:1.8}
+.sv-panel .sv-kind>.sv-symbol svg{width:17px;height:17px;stroke-width:1.9;pointer-events:none}
 .sv-panel .sv-tail{margin-inline-start:auto}
 .sv-panel .sv-grow,.sv-prefs .sv-grow{flex:1 1 auto;min-width:0}
 .sv-panel .sv-label,.sv-panel .sv-bank-static{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start}
@@ -745,3 +745,90 @@ body .sv-panel button.sv-tool.mod-cta{justify-content:center;margin-top:4px}
 
 .sv-file-warning{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-block-end:5px}
 body .sv-panel .sv-file-warning button.sv-action{min-width:0;color:var(--text-warning,var(--color-orange));font-weight:500}
+
+/* The source list scrolls independently. Its actions stay at the pane edge. */
+.sv-panel .sv-detail>.sv-quiz.sv-with-footer{
+  display:flex;flex-direction:column;box-sizing:border-box;min-height:0;height:100%;padding:0;overflow:hidden;
+}
+.sv-quiz.sv-with-footer>.sv-list-body{
+  min-height:0;flex:1 1 0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  padding:10px var(--sv-pad) 8px;scroll-padding-block:6px;
+}
+.sv-panel .sv-quiz.sv-with-footer>.sv-footer{
+  display:flex;flex:0 0 auto;flex-wrap:nowrap;gap:8px;margin:0;
+  padding:10px var(--sv-pad) 11px;border-block-start:1px solid var(--background-modifier-border);
+}
+body .sv-panel .sv-quiz .sv-footer button{
+  flex:0 1 auto;min-width:0;height:34px;margin:0;white-space:nowrap;gap:5px;
+}
+body .sv-panel .sv-quiz .sv-footer button.sv-grow{flex:1 1 auto}
+body .sv-panel .sv-quiz .sv-footer button.sv-alt{flex:none}
+.sv-panel .sv-quiz .sv-range-head{padding-block:0 10px}
+.sv-panel .sv-quiz .sv-range-head .sv-kind{
+  gap:5px;height:auto;min-height:26px;margin:0;justify-content:space-between;
+}
+.sv-quiz .sv-selection-count{font-size:1em;font-weight:600;white-space:nowrap}
+body .sv-panel .sv-quiz .sv-range-head button.sv-action{gap:4px;padding-inline:4px;white-space:nowrap}
+.sv-quiz .sv-range-progress{display:flex;align-items:center;gap:10px;margin-block-start:3px}
+.sv-panel .sv-quiz .sv-range-progress .sv-bank-line{min-height:0;order:2;flex:none}
+.sv-quiz .sv-range-progress .sv-bank-static{display:none}
+.sv-panel .sv-quiz .sv-range-progress .sv-meter{flex:1;margin:0}
+.sv-quiz .sv-range-progress .sv-count{font-size:.92em;line-height:1.4}
+.sv-panel .sv-quiz .sv-branch-line{min-height:37px}
+.sv-panel .sv-quiz .sv-choice-line{min-height:32px}
+.sv-panel .sv-quiz .sv-branch .sv-children:empty{display:none}
+.sv-quiz .sv-form-title{display:block;margin:3px 0 10px;overflow-wrap:anywhere}
+.sv-panel .sv-quiz .sv-edit-list{padding:0;margin:0;border:0}
+.sv-quiz .sv-remove-confirm{
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding:6px 8px;margin-bottom:6px;
+  background:var(--background-modifier-hover);border-radius:var(--radius-s,4px);overflow-wrap:anywhere;font-size:.94em;
+}
+.sv-quiz .sv-confirm-actions{display:flex;align-items:center;margin-inline-start:auto;gap:6px}
+body .sv-panel .sv-quiz button.sv-danger{color:var(--text-error)}
+@container sv-main (max-width:274px){
+  .sv-panel .sv-detail>.sv-quiz.sv-with-footer{--sv-pad:10px;font-size:min(13px,var(--sv-size,14px))}
+  body .sv-panel .sv-quiz .sv-footer button{gap:4px;padding-inline:7px}
+  .sv-panel .sv-quiz.sv-with-footer>.sv-footer{gap:6px}
+}
+@container sv-main (max-width:232px){
+  .sv-panel .sv-detail>.sv-quiz.sv-with-footer{--sv-pad:8px}
+  .sv-quiz .sv-footer .sv-mistakes .sv-label,.sv-quiz .sv-range-head button .sv-symbol{display:none}
+  .sv-quiz .sv-selection-count{font-size:12px}
+  .sv-panel .sv-quiz .sv-range-head .sv-kind{flex-wrap:wrap;row-gap:0}
+}
+@container sv-main (max-height:222px){
+  .sv-quiz.sv-with-footer>.sv-list-body{padding-block:4px}
+  .sv-panel .sv-quiz.sv-with-footer>.sv-footer{padding-block:6px}
+  body .sv-panel .sv-quiz .sv-footer button{height:29px;min-height:29px;padding-block:3px}
+  .sv-panel .sv-quiz .sv-range-head{padding-block-end:5px}
+  .sv-quiz .sv-range-progress{margin-block-start:0}
+  .sv-panel .sv-quiz .sv-branch-line,.sv-panel .sv-quiz .sv-choice-line{min-height:28px}
+  body .sv-panel .sv-quiz .sv-branch-line button.sv-fold-group{min-height:28px;padding-block:2px}
+}
+/* Obsidian's theme can draw a mixed checkbox as an empty box. */
+.sv-panel .sv-quiz .sv-box:indeterminate{
+  appearance:none;
+  background:linear-gradient(var(--text-on-accent) 0 0) center/60% 2px no-repeat var(--interactive-accent);
+  border-color:var(--interactive-accent);
+}
+.sv-panel .sv-quiz .sv-box:indeterminate::before,.sv-panel .sv-quiz .sv-box:indeterminate::after{content:none}
+@media(forced-colors:active){
+  .sv-panel .sv-quiz .sv-box:indeterminate{appearance:auto}
+}
+
+.sv-panel .sv-quiz .sv-branch:last-child>.sv-children{margin-block-end:0}
+@container study (max-width:225px){
+  .sv-panel .sv-header:has(.sv-back:not([hidden])){gap:1px;padding-inline:3px}
+  .sv-panel .sv-header .sv-title{font-size:13px}
+}
+@container sv-main (max-height:165px){
+  .sv-quiz.sv-with-footer>.sv-list-body{padding-block:2px}
+  .sv-panel .sv-quiz .sv-range-head{padding-block-end:1px}
+  .sv-panel .sv-quiz .sv-range-head+.sv-branch{border-block-start:0}
+  .sv-panel .sv-quiz .sv-range-head .sv-kind{min-height:23px}
+  .sv-panel .sv-quiz .sv-choice-line{min-height:25px}
+  .sv-panel .sv-quiz .sv-branch-line,body .sv-panel .sv-quiz .sv-branch-line button.sv-fold-group{min-height:25px}
+}
+@container sv-main (max-height:140px){
+  .sv-panel .sv-quiz .sv-range-progress{display:none}
+}

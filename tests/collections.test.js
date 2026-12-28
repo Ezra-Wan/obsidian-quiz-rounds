@@ -126,3 +126,22 @@ test('代码选项只差缩进，改变组库顺序后仍按原文换位恢复�
   assert.deepEqual(resume.run.selected,[1]);
   assert.equal(resume.confirm(),true);assert.equal(resume.run.result,'correct');
 });
+
+test('自动编组名保留自定义名称，跳过重名，十以内和之后都按中文显示',()=>{
+  const {nextGroupName}=require('../src/collections');
+  const groups=[{name:'期末'},{name:'组二'}];
+  assert.equal(nextGroupName(groups),'组一');
+  groups.push({name:'组一'});
+  assert.equal(nextGroupName(groups),'组三');
+  for(const expected of ['组三','组四','组五','组六','组七','组八','组九','组十','组十一']){
+    assert.equal(nextGroupName(groups),expected);groups.push({name:expected});
+  }
+});
+test('改编组只转移已勾选来源，包括暂时没有索引的笔记，既有选择保持独立',()=>{
+  const {regroup}=require('../src/collections');
+  const before={'g-old':['a','hidden'],'g-b':['a'],ungrouped:['c']};
+  const after=[{id:'g-b',ids:['a','c','extra']},{id:'g-new',ids:['a','hidden']}];
+  assert.deepEqual(regroup(before,after),{'g-b':['a','c'],'g-new':['hidden'],ungrouped:[]});
+  assert.deepEqual(regroup(before,[]),{ungrouped:['a','hidden','c']});
+  assert.deepEqual(before,{'g-old':['a','hidden'],'g-b':['a'],ungrouped:['c']});
+});

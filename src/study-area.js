@@ -1177,8 +1177,11 @@ function studyTools(root,icons){
   };
   const section=(title,id)=>{
     const row=el(root,'sv-kind');
-    if(id)icon(row,id);
-    el(row,'sv-kind-name',title,'strong');
+    if(id){
+      const mark=icon(row,id);
+      mark.title=title;
+      row.setAttribute('role','group');row.setAttribute('aria-label',title);
+    }else el(row,'sv-kind-name',title,'strong');
     return row;
   };
   function progress(name,done,total,action,tip,green=false,details=null){

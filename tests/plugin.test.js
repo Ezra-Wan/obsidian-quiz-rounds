@@ -417,8 +417,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(lab.find('sv-title').textContent,'Quiz & Recall');
     assert.equal(lab.panes[0].view.getDisplayText(),'Quiz & Recall');
     assert.equal(otherVault.find('sv-title').textContent,'Quiz');
-    assert.equal(lab.find('sv-quiz').querySelector('.sv-kind-name').textContent,'选择题');
-    assert.equal(lab.find('sv-recall').querySelector('.sv-kind-name').textContent,'背诵组');
+    assert.equal(lab.find('sv-kind-name'),undefined);
     assert.equal(lab.find('sv-config'),undefined);
     assert.equal(lab.panes[0].view.contentEl.all().filter(x=>x.className?.split(' ').includes('sv-settings')).length,1);
     for(const [kind,id] of [['quiz','list-checks'],['recall','book-open']]){
@@ -426,6 +425,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
       const mark=head.children[0];
       assert.equal(mark.tag,'span');assert.equal(mark.attrs['aria-hidden'],'true');
       assert.equal(mark.children[0].icon,id);
+      assert.equal(mark.title,kind==='quiz'?'选择题':'背诵组');assert.equal(head.attrs['aria-label'],mark.title);
       assert.deepEqual(head.children.filter(node=>node.tag==='button').map(b=>b.className),['sv-action sv-tail']);
     }
     assert.equal(icons.marks.size,1);
@@ -435,7 +435,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(note.host.children.length,1);
     assert.ok(lab.find('sv-quiz'));assert.ok(lab.find('sv-recall'));
     assert.ok(lab.named('随机抽背'));assert.ok(lab.named('开始练习'));
-    lab.named('组库').click();assert.equal(lab.find('sv-recall').hidden,true);
+    lab.named('选择出题范围').click();assert.equal(lab.find('sv-recall').hidden,true);
     peer.version=2;peer.paint();assert.equal(lab.find('sv-recall').hidden,true);
     lab.find('sv-back').click();assert.equal(lab.find('sv-recall').hidden,false);
     lab.find('sv-fold').click();await nextUpdate();
@@ -683,7 +683,7 @@ test('打包版跨组勾选、错题分布、可关闭提示、单库切换和�
   const groups=[{id:'g-science',name:'天文题',ids:ids.slice(0,2)},{id:'g-math',name:'数学题',ids:ids.slice(2)}];
   lab.disk.set(groupFile,JSON.stringify({version:1,groups,picks:{}}));
   const p=await lab.start();
-  lab.named('组库').click();
+  lab.named('选择出题范围').click();
   assert.equal(lab.named('勾选整组 天文题').indeterminate,true);
   tick(lab,'勾选整组 天文题',true);
   assert.equal(lab.find('sv-count').textContent,'0 / 2');
@@ -707,7 +707,7 @@ test('打包版跨组勾选、错题分布、可关闭提示、单库切换和�
   lab.named('练这 1 道错题').click();await p.dialog.ready;
   assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'行星？');
   p.dialog.close();
-  lab.find('sv-back').click();lab.named('组库').click();lab.named('回到单库').click();
+  lab.find('sv-back').click();lab.find('sv-bank-pick').click();lab.named('代数').click();
   assert.equal(lab.find('sv-count').textContent,'0 / 1');
   await p.groupWrites;
   const saved=JSON.parse(lab.disk.get(groupFile));
@@ -717,7 +717,7 @@ test('打包版跨组勾选、错题分布、可关闭提示、单库切换和�
   assert.ok(saved.tips.includes('dedupe'));
   p.onunload();
   const next=await lab.start();
-  lab.named('组库').click();
+  lab.named('选择出题范围').click();
   assert.equal(lab.named('勾选整组 天文题').checked,true);
   assert.equal(lab.named('勾选整组 数学题').checked,true);
   assert.equal(lab.find('sv-hint'),undefined);
@@ -727,10 +727,10 @@ test('打包版新建选择题组只存选择关系，冲突未解决前不开�
   const lab=studyWorkspace(),q='一加一？\nA. 一\nB. 二\n答案：';
   lab.addNote('题库/A.md',q+'A');lab.addNote('题库/B.md',q+'B');
   const p=await lab.start();
-  lab.named('组库').click();lab.named('新建组').click();
+  lab.named('选择出题范围').click();lab.named('新建快捷编组').click();
   const field=lab.find('sv-field');field.value='数学';field.oninput();
   tick(lab,'A',true);tick(lab,'B',true);
-  lab.named('保存分组').click();tick(lab,'勾选整组 数学',true);
+  lab.named('创建').click();tick(lab,'勾选整组 数学',true);
   lab.find('sv-primary').click();assert.ok(!p.dialog);
   assert.equal(lab.find('sv-title').textContent,'选择答案来源');
   assert.ok(lab.named('题库/A.md'));lab.named('题库/B.md').click();
@@ -818,8 +818,8 @@ test('不兼容的分组数据保护原件，仍能练习',async()=>{
   lab.disk.set(groupFile,'{"version":22}');
   const p=await lab.start();
   assert.equal(p.groupsLocked,true);
-  lab.named('组库').click();
-  tick(lab,'勾选整组 我的题库',true);
+  lab.named('选择出题范围').click();
+  tick(lab,'勾选整组 未分组',true);
   lab.find('sv-primary').click();await p.dialog.ready;
   assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'题目？');
   p.dialog.close();await p.groupWrites;
@@ -864,7 +864,7 @@ if(process.env.STUDY_DEMO_VAULT&&process.env.RECALL_ROUNDS_ENTRY){
     const body=quiz.dialog.contentEl;
     assert.ok(body.querySelector('.yp-stem'));assert.equal(body.querySelector('.yp-choices').children.length,4);
     quiz.dialog.close();
-    lab.named('组库').click();tick(lab,'勾选整组 我的题库',true);
+    lab.named('选择出题范围').click();tick(lab,'勾选整组 未分组',true);
     assert.equal(lab.find('sv-quiz').querySelector('.sv-count').textContent,'0 / 5');lab.find('sv-back').click();
     const tab=lab.tabs[0];
     tab.display();
@@ -956,7 +956,7 @@ test('移动学习区只移交原生标题栏，不装饰工作区的外边界',
   assert.equal(v.caption.textContent,'Quiz');assert.ok(!a.group.className);
   parent=b;lab.w.trigger('layout-change');
   assert.equal(v.tools.parentElement,b.bar);assert.ok(!b.group.className);
-  lab.named('组库').click();
+  lab.named('选择出题范围').click();
   assert.equal(v.head.hidden,false);assert.equal(v.tools.parentElement,v.head);
   lab.find('sv-back').click();assert.equal(v.tools.parentElement,b.bar);
   leaf.parent.children.push({});lab.w.trigger('layout-change');
@@ -1000,9 +1000,9 @@ test('搜索 Learn 打开或唤回原面板，不重复创建、不关闭作答�
   assert.ok(!quiz.ribbon.all().some(node=>node.textContent==='Learn'));
   let focused=0;
   leaf.view.containerEl.ownerDocument={defaultView:{focus(){focused++}}};
-  lab.named('组库').click();lab.w.revealed=null;
+  lab.named('选择出题范围').click();lab.w.revealed=null;
   await open();assert.equal(focused,1);assert.equal(lab.w.revealed,leaf);
-  assert.equal(lab.find('sv-title').textContent,'组库');
+  assert.equal(lab.find('sv-title').textContent,'选择出题范围');
   lab.find('sv-back').click();lab.named('开始练习').click();await quiz.dialog.ready;
   const modal=quiz.dialog;modal.contentEl.key('2');
   await open();assert.equal(quiz.dialog,modal);
@@ -1142,14 +1142,14 @@ test('相同题号的冲突来源先选答案再统计错题，另一份的历�
   p.dialog.contentEl.key('2');p.dialog.contentEl.key(' ');
   p.dialog.close();await p.writing;
   const stats=structuredClone(p.stored.stats);
-  lab.named('组库').click();tick(lab,'勾选整组 我的题库',true);
+  lab.named('选择出题范围').click();tick(lab,'勾选整组 未分组',true);
   lab.named('错题本').click();
   const resolve=lab.find('sv-warning');
   assert.ok(resolve);assert.equal(lab.named('暂无错题'),undefined);
   resolve.click();lab.named('题库/B.md').click();
   assert.equal(lab.find('sv-error-count').children[0].textContent,'0');
   assert.deepEqual(p.stored.stats,stats);
-  lab.find('sv-back').click();lab.named('回到单库').click();
+  lab.find('sv-back').click();lab.find('sv-back').click();lab.find('sv-bank-pick').click();lab.named('A').click();
   lab.named('错题本').click();
   assert.equal(lab.find('sv-error-count').children[0].textContent,'1');
   p.onunload();
@@ -1241,7 +1241,7 @@ test('进度数字的明细只列入选题库，重复题的总数按唯一题�
   lab.find('sv-count').click();
   assert.equal(lab.root().all().filter(x=>x.className?.includes('sv-inspect-file')).length,1);
   lab.find('sv-back').click();
-  lab.named('组库').click();tick(lab,'勾选整组 我的题库',true);
+  lab.named('选择出题范围').click();tick(lab,'勾选整组 未分组',true);
   lab.find('sv-back').click();
   lab.find('sv-count').click();
   assert.match(lab.find('sv-tool-numbers').textContent,/已答 0 \/ 2.*重复 1/);
@@ -1352,5 +1352,122 @@ test('复制识别结果只取当前预览，提示词和预览不会自动复�
   assert.deepEqual(reports[0].questions[0].answerText,['乙']);
   assert.equal(reports[0].questions[0].explanation,'参考材料');
   assert.equal(lab.app.vault.getMarkdownFiles().length,1);assert.deepEqual(p.writes,[]);
+  p.onunload();
+});
+
+function showGroupMenu(lab,line,keyboard=false){
+  let prevented=0,stopped=0;
+  lab.w.menu=null;
+  const event={key:'F10',shiftKey:true,preventDefault(){prevented++},stopPropagation(){stopped++}};
+  if(keyboard)line.onkeydown(event);else line.oncontextmenu(event);
+  assert.equal(prevented,1);assert.equal(stopped,1);
+  return lab.w.menu;
+}
+test('新建快捷编组另选成员，不继承、丢失或扩展出题范围，取消不写配置',async()=>{
+  const lab=studyWorkspace(),src='？\nA. 甲\nB. 乙\n答案：A';
+  const keys=['甲章','乙章','丙章'].map(name=>bankKey(lab.addNote('题库/'+name+'.md',name+src).file.path));
+  const p=await lab.start();
+  lab.named('选择出题范围').click();
+  assert.ok(lab.named('未分组'));assert.equal(lab.named('我的题库'),undefined);
+  assert.equal(lab.find('sv-selection-count').textContent,'已选 1 篇笔记');
+  tick(lab,'丙章',true);await p.groupWrites;
+  const saved=lab.disk.get(groupFile);
+  lab.named('新建快捷编组').click();
+  assert.equal(lab.find('sv-field').placeholder,'组一');
+  for(const label of ['甲章','乙章','丙章'])assert.equal(lab.named(label).checked,false);
+  tick(lab,'甲章',true);lab.named('取消').click();await p.groupWrites;
+  assert.equal(lab.disk.get(groupFile),saved);
+  lab.named('新建快捷编组').click();tick(lab,'乙章',true);lab.named('创建').click();
+  assert.ok(lab.named('组一'));assert.ok(lab.named('未分组'));
+  assert.equal(lab.named('勾选整组 组一').checked,false);
+  assert.equal(lab.named('勾选整组 未分组').checked,true);
+  assert.equal(lab.find('sv-selection-count').textContent,'已选 2 篇笔记');
+  assert.deepEqual(new Set(p.study.currentRequest().ids),new Set([keys[0],keys[2]]));
+  lab.named('新建快捷编组').click();assert.equal(lab.find('sv-field').placeholder,'组二');
+  tick(lab,'甲章',true);lab.named('创建').click();
+  await p.groupWrites;
+  const state=JSON.parse(lab.disk.get(groupFile));
+  assert.deepEqual(state.groups.map(g=>[g.name,g.ids]),[['组一',[keys[1]]],['组二',[keys[0]]]]);
+  assert.deepEqual(new Set(p.study.currentRequest().ids),new Set([keys[0],keys[2]]));
+  p.onunload();
+});
+test('编组右键重命名、调整和删除均不改答题记录，移出最后一个编组回到未分组',async()=>{
+  const lab=studyWorkspace();
+  const keys=['甲','乙'].map(name=>bankKey(lab.addNote('题库/'+name+'.md',name+'？\nA. 一\nB. 二\n答案：B').file.path));
+  const p=await lab.start();
+  lab.find('sv-primary').click();await p.dialog.ready;
+  p.dialog.contentEl.key('1');p.dialog.contentEl.key(' ');p.dialog.close();await p.writing;
+  const stats=structuredClone(p.stored.stats);
+  lab.named('选择出题范围').click();
+  const menu=()=>showGroupMenu(lab,lab.find('sv-branch-line'));
+  assert.ok(!menu().has('删除编组'));
+  lab.named('新建快捷编组').click();tick(lab,'甲',true);lab.named('创建').click();
+  assert.equal(lab.named('编辑分组'),undefined);assert.equal(lab.named('删除编组'),undefined);
+  assert.deepEqual([...menu().keys()],['重命名','调整成员','删除编组']);
+  showGroupMenu(lab,lab.find('sv-branch-line'),true).get('重命名')();
+  const field=lab.find('sv-field');
+  field.value='未分组';field.oninput();lab.named('保存').click();assert.ok(lab.find('sv-warning').textContent);
+  field.value='期末';field.oninput();lab.named('保存').click();assert.ok(lab.named('期末'));
+  menu().get('调整成员')();assert.ok(lab.named('甲').checked);tick(lab,'乙',true);lab.named('保存').click();
+  assert.ok(!lab.named('未分组'));assert.equal(lab.named('勾选整组 期末').indeterminate,true);
+  const scope=()=>new Set(p.study.currentRequest().ids);
+  assert.deepEqual(scope(),new Set([keys[0]]));
+  assert.equal(lab.find('sv-mistakes').querySelector('.sv-num').textContent,'1');
+  menu().get('删除编组')();lab.named('取消').click();assert.ok(lab.named('期末'));
+  menu().get('删除编组')();lab.named('删除').click();await p.groupWrites;
+  assert.ok(lab.named('未分组'));assert.ok(!lab.named('期末'));
+  assert.deepEqual(scope(),new Set([keys[0]]));assert.deepEqual(p.stored.stats,stats);
+  assert.deepEqual(JSON.parse(lab.disk.get(groupFile)).groups,[]);
+  assert.equal(lab.app.vault.getMarkdownFiles().length,2);
+  p.onunload();
+});
+test('笔记右键可跨组，多个编组中的同一篇笔记只计一次，底栏始终使用当前勾选',async()=>{
+  const lab=studyWorkspace();
+  const ids=['上卷','下卷'].map(name=>bankKey(lab.addNote('题库/'+name+'.md',name+'？\nA 是\nB 否\n答案：B').file.path));
+  const groups=[{id:'g-a',name:'甲组',ids:[ids[0]]},{id:'g-b',name:'乙组',ids:[ids[1]]}];
+  lab.disk.set(groupFile,JSON.stringify({version:1,groups,picks:{'g-a':[ids[0]]},combined:true}));
+  const p=await lab.start();lab.named('选择出题范围').click();
+  const noteMenu=()=>showGroupMenu(lab,lab.named('上卷').parentElement);
+  noteMenu().get('调整所属编组')();
+  assert.equal(lab.named('甲组').checked,true);tick(lab,'乙组',true);lab.named('保存').click();
+  tick(lab,'勾选整组 乙组',true);
+  assert.equal(lab.find('sv-selection-count').textContent,'已选 2 篇笔记');
+  assert.equal(lab.find('sv-count').textContent,'0 / 2');
+  noteMenu().get('从本组移除')();
+  assert.equal(lab.find('sv-count').textContent,'0 / 2');
+  assert.equal(lab.named('未分组'),undefined);
+  const outer=lab.find('sv-quiz'),list=lab.find('sv-list-body');
+  assert.equal(lab.find('sv-footer').parentElement,outer);
+  for(const title of ['开始练习','错题本'])assert.equal(list.contains(lab.named(title)),false);
+  tick(lab,'勾选整组 乙组',false);
+  for(const title of ['开始练习','错题本'])assert.equal(lab.named(title).disabled,true);
+  lab.named('乙组').click();tick(lab,'下卷',true);
+  lab.named('开始练习').click();await p.dialog.ready;
+  assert.equal(p.dialog.contentEl.querySelector('.yp-stem').textContent,'下卷？');
+  p.dialog.contentEl.key('1');p.dialog.contentEl.key(' ');p.dialog.close();await p.writing;
+  assert.equal(lab.find('sv-mistakes').querySelector('.sv-num').textContent,'1');
+  tick(lab,'下卷',false);tick(lab,'上卷',true);
+  assert.equal(lab.find('sv-mistakes').querySelector('.sv-num').textContent,'0');
+  lab.named('错题本').click();assert.ok(lab.named('暂无错题'));
+  lab.find('sv-back').click();
+  noteMenu().get('只选这篇')();assert.equal(lab.find('sv-bank-pick').children[0].textContent,'上卷');
+  assert.equal(p.study.config.combined,false);p.onunload();
+});
+
+test('首页和答题框都显示整组名或实际选中的篇数，同名笔记不影响统计',async()=>{
+  const lab=studyWorkspace();
+  const ids=['一','二','三'].map(ch=>bankKey(lab.addNote('题库/'+ch+'/习题.md',ch+'？\nA. 一\nB. 二\n答案：B').file.path));
+  const groups=[{id:'g-a',name:'期末',ids}];
+  lab.disk.set(groupFile,JSON.stringify({version:1,groups,picks:{'g-a':ids},combined:true}));
+  const p=await lab.start();
+  const verify=async label=>{
+    assert.equal(lab.find('sv-bank-pick').children[0].textContent,label);
+    lab.find('sv-primary').click();await p.dialog.ready;
+    assert.equal(p.dialog.contentEl.querySelector('.yp-book').textContent,label);
+    p.dialog.close();await p.writing;
+  };
+  await verify('期末');
+  lab.named('选择出题范围').click();tick(lab,'题库/三/习题',false);
+  lab.find('sv-back').click();await verify('已选 2 篇笔记');
   p.onunload();
 });

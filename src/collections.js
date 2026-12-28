@@ -28,6 +28,34 @@ function preferences(raw){
     follow:raw.follow!==false,mode:['order','random','mix'].includes(raw.mode)?raw.mode:'order',
     layout:['1234','QWER','ASDF'].includes(raw.layout)?raw.layout:null,tips:ids(raw.tips)?raw.tips:[]};
 }
+// A shortcut is a named set of sources. Moving a note between shortcuts
+// never changes which sources are selected, including temporarily offline notes.
+function nextGroupName(groups){
+  const names=new Set(groups.map(g=>g.name.trim()));
+  const digits='一二三四五六七八九';
+  for(let n=1;;n++){
+    const ones=digits[n%10-1]||'';
+    const number=n<10?ones:n<100?(n<20?'':digits[Math.floor(n/10)-1])+'十'+ones:String(n);
+    const name='组'+number;
+    if(!names.has(name))return name;
+  }
+}
+function regroup(picks,groups){
+  const next={},selected=new Set(Object.values(picks).flat()),kept=new Set();
+  const target=new Map();
+  for(const {id,ids} of groups){
+    const members=new Set(ids);
+    for(const key of ids)if(!target.has(key))target.set(key,id);
+    next[id]=(picks[id]||[]).filter(k=>members.has(k));
+    for(const k of next[id])kept.add(k);
+  }
+  next.ungrouped=[];
+  for(const key of selected)if(!kept.has(key)){
+    next[target.get(key)||'ungrouped'].push(key);
+  }
+  return next;
+}
+
 function groupsFor(cfg,banks){
   const available=new Set(banks.map(b=>b.id)),used=new Set();
   const groups=cfg.groups.map(g=>{
@@ -36,7 +64,7 @@ function groupsFor(cfg,banks){
     return {...g,ids};
   });
   const spare=banks.filter(b=>!used.has(b.id)).map(b=>b.id);
-  if(spare.length)groups.push({id:'ungrouped',name:groups.length?'未分组':'我的题库',ids:spare});
+  if(spare.length)groups.push({id:'ungrouped',name:'未分组',ids:spare});
   return groups;
 }
 function selection(groups,picks){
@@ -185,8 +213,8 @@ function catalog(banks,sessions){
     const key=members.length===1?members[0].bank.id:'collection:'+JSON.stringify(members.map(x=>x.bank.id).sort());
     return {id:key,questions,conflicts,done,wrong,duplicates:duplicates.size,total:questions.length,
       merge:{aliases,views,excluded},
-      name:members.length===1?members[0].bank.name:members.length+' 份题库',missing:members.length!==unique(ids).length};
+      name:members.length===1?members[0].bank.name:'已选 '+members.length+(members.some(m=>!m.bank.path)?' 项':' 篇笔记'),missing:members.length!==unique(ids).length};
   }
   return {join,byId};
 }
-module.exports={unique,signature,answerKey,preferences,groupsFor,selection,checked,catalog};
+module.exports={unique,signature,answerKey,preferences,nextGroupName,regroup,groupsFor,selection,checked,catalog};

@@ -1140,3 +1140,32 @@ test('相同题号的冲突来源先选答案再统计错题，另一份的历�
   assert.equal(lab.find('sv-error-count').children[0].textContent,'1');
   p.onunload();
 });
+
+test('Learn 将新浮窗恢复到上次的内容区宽高，收起后释放旧窗口事件',async()=>{
+  const made=[];
+  class Popout extends FakeItemView{
+    constructor(leaf){
+      super(leaf);
+      const listeners=new Map();
+      const win={innerWidth:600,innerHeight:602,screenX:80,screenY:42,
+        screen:{availLeft:0,availTop:0,availWidth:1600,availHeight:960},
+        resizeTo(w,h){this.innerWidth=w;this.innerHeight=h;listeners.get('resize')?.()},
+        moveTo(x,y){this.screenX=x;this.screenY=y},
+        addEventListener(k,v){listeners.set(k,v)},removeEventListener(k){listeners.delete(k)},listeners};
+      this.containerEl.ownerDocument={defaultView:win};made.push(win);
+    }
+  }
+  const lab=studyWorkspace({ItemView:Popout});
+  const p=await lab.start();
+  const pause=()=>new Promise(resolve=>setTimeout(resolve,315));
+  await pause();
+  assert.deepEqual([made[0].innerWidth,made[0].innerHeight],[360,170]);
+  made[0].moveTo(210,190);made[0].resizeTo(450,350);
+  await pause();
+  lab.ribbons[0].click();await nextUpdate();
+  assert.equal(made[0].listeners.size,0);
+  lab.ribbons[0].click();await pause();
+  assert.deepEqual([made[1].innerWidth,made[1].innerHeight,made[1].screenX,made[1].screenY],[450,350,210,190]);
+  p.onunload();
+  assert.equal(made[1].listeners.size,0);
+});

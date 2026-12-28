@@ -203,3 +203,46 @@ test('误把横线写在题中会指出行号，不跨行拼题，修复后提�
   assert.equal(fixed.banks[0].questions.length,2);
   assert.equal(parseMarkdown(block('### 第一章','---','Q：'+item('题目'))).dividerIssue,undefined);
 });
+
+test('显式 Q 题干保留续行，漏分隔线时下一题不会被前面的解析或残题吞掉',()=>{
+  const complete='Q：第二题\n请看下一行\n选择正确的说法\nA. 甲\nB. 乙\n答案：B';
+  const rows=[item('第一题'),'解析：第一题的解析'];
+  const correct=parseMarkdown(block(...rows,'---',complete));
+  const missing=parseMarkdown(block(...rows,complete));
+  assert.deepEqual(missing,correct);
+  assert.equal(missing.questions[0].explanation,'第一题的解析');
+  assert.equal(missing.questions[1].stem,'第二题\n请看下一行\n选择正确的说法');
+  for(const first of ['Q：缺答案\nA. 甲\nB. 乙','Q：缺选项']){
+    const parsed=parseMarkdown(block(first,complete));
+    assert.equal(parsed.skipped,1);
+    assert.deepEqual(parsed.questions,[correct.questions[1]]);
+    assert.equal(parsed.formatIssue.line,2);
+  }
+  const many=Array.from({length:17},(_,i)=>String.fromCharCode(65+i)+'：'+i);
+  const long=parseMarkdown(block('Q：带选项 Q 的问题',...many,'答案：Q'));
+  assert.deepEqual(long.questions[0].correct,[16]);
+});
+
+test('答案或选项错误指向原文件和行号，不能把漏答案提示成误用分隔线',async()=>{
+  let broken='';
+  const v={getMarkdownFiles:()=>[{path:'题库/新题.md'}],cachedRead:async()=>block(broken,'---',item('保留'))};
+  const lib=makeLibrary(v);
+  for(const [sample,line,reason] of [
+    ['Q：不完整\nA. 甲\nB. 乙',2,'缺少答案'],
+    ['Q：错误\nA. 甲\nB. 乙\n答案：C',5,'不存在'],
+    ['Q：错误\nA. 甲\nB. 乙\n答案：BB',5,'重复'],
+    ['Q：错误\nA. 甲\nB.\n答案：B',5,'内容为空'],
+    ['Q：错误\nA. 甲\nC. 丙\n答案：A',5,'连续编号']
+  ]){
+    broken=sample;
+    const result=await lib.all();
+    assert.equal(result.banks[0].questions.length,1);
+    assert.equal(result.skipped,1);
+    assert.ok(result.markerWarning.includes('新题.md 第 '+line+' 行'),result.markerWarning);
+    assert.ok(result.markerWarning.includes(reason),result.markerWarning);
+  }
+  broken=item('修复');
+  assert.equal((await lib.all()).markerWarning,undefined);
+  assert.equal((await lib.all()).banks[0].questions.length,2);
+  assert.equal(parseMarkdown('今天的笔记\nA. 一段普通文字\nB. 说明').formatIssue,undefined);
+});

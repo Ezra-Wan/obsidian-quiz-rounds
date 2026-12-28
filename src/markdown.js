@@ -17,6 +17,7 @@ function identity(stem, options) {
 }
 
 const choiceLine=/^(?:[-+*]\s+)?([A-Za-zＡ-Ｚａ-ｚ])(?:\s*[.．、)）:：]\s*|\s+)(.*)$/s;
+const explicitPrompt=/^Q[:：]\s*\S/;
 const answerLine=/^(?:参考|正确)?答案\s*[:：]\s*(.*)$/;
 const explanationLine=/^(?:(?:答案)?解析\s*[:：]|【(?:答案)?解析】\s*[:：]?|(\*\*|__)(?:【(?:答案)?解析】|(?:答案)?解析)\s*[:：]?\1\s*[:：]?)\s*(.*)$/;
 const divider=/^(?:-{3,}|\*{3,}|_{3,})$/;
@@ -137,7 +138,7 @@ function readExplanation(raw,lines,start,first,end,marked,blocks) {
     // Separate unrelated prose after a blank line. Indented and quoted
     // paragraphs explicitly continue the explanation.
     if (!marked && blank && !/^[\s>]/.test(raw[i])) break;
-    if ((!marked && /^#{1,6}\s+/.test(line)) ||
+    if ((marked?explicitPrompt.test(line):/^#{1,6}\s+/.test(line)) ||
         answerLine.test(line) || explanationLine.test(line) || startsQuestion(lines,i,end)) break;
     if (blank && parts.length) parts.push('');
     blank=false;
@@ -148,17 +149,24 @@ function readExplanation(raw,lines,start,first,end,marked,blocks) {
 
 function parseMarkdown(text, path='') {
   const questions=[];
-  let dividerIssue;
+  let dividerIssue,formatIssue,promptLine=0,firstOptionLine=0;
   let skipped=0, stem='', idStem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
   function reset() {
     stem=''; idStem=''; id=''; options=new Map(); invalid=false; last=null; lastKey=''; afterDiagram=false;
+    promptLine=firstOptionLine=0;
+  }
+  function report(line,reason){
+    // Only point to an actual candidate, never arbitrary prose in ordinary notes.
+    if(!formatIssue&&(marked||firstOptionLine&&options.size>=2&&stem))formatIssue={line,reason};
   }
   function discard() {
-    last=null;
-    if (options.size || invalid) skipped++;
+    if(options.size||invalid||promptLine){
+      skipped++;
+      if(marked)report(promptLine||firstOptionLine,options.size?'缺少答案行':'题干后缺少选项和答案');
+    }
     reset();
   }
-  function finish(answer) {
+  function finish(answer,line) {
     last=null;
     const labels=answer.normalize('NFKC').toUpperCase().replace(/[\s、,;，；/]+/gu,'');
     const keys=[...options.keys()];
@@ -166,6 +174,15 @@ function parseMarkdown(text, path='') {
     const contiguous=keys.every((_,i)=>options.has(String.fromCharCode(65+i)));
     if (invalid || !stem || options.size<2 || [...options.values()].some(v=>!v) || !contiguous || !labels ||
       correct.includes(-1) || new Set(correct).size!==correct.length) {
+      let reason;
+      if(!stem)reason='选项前缺少题干';
+      else if(invalid)reason='选项编号重复';
+      else if(options.size<2||!contiguous)reason='选项需从 A 起连续编号，至少两项';
+      else if([...options.values()].some(v=>!v))reason='有选项内容为空';
+      else if(!labels)reason='答案为空';
+      else if(correct.includes(-1))reason='答案包含不存在的选项';
+      else reason='答案中的选项重复';
+      report(line,reason);
       skipped++;
       reset();
       return;
@@ -195,13 +212,15 @@ function parseMarkdown(text, path='') {
           let next=n+1;
           while(next<end&&lines[next]==='')next++;
           const label=choiceLine.exec(lines[next]||'')?.[1].normalize('NFKC').toUpperCase();
-          if(options.size||label==='A')dividerIssue={line:n+1,divider:line};
+          if(label==='A'||(options.size&&(answerLine.test(lines[next]||'')||label&&label!=='Q'))){
+            dividerIssue={line:n+1,divider:line};
+          }
         }
         discard();continue;
       }
       if (!line) continue;
       const answer=answerLine.exec(line);
-      if (answer) {finish(answer[1]);continue}
+      if (answer) {finish(answer[1],n+1);continue}
       const explanation=explanationLine.exec(line);
       if (explanation) {
         if (last) {
@@ -226,11 +245,14 @@ function parseMarkdown(text, path='') {
         continue;
       }
       // Inside a quiz, Q: at the start of a question is an optional stem prefix.
-      const prompt=marked&&!options.size&&/^Q[:：]\s*\S/.test(line);
+      // A new explicit prompt must not be swallowed by an unfinished
+      // question. Preserve Q as a valid seventeenth option after A … P.
+      const prompt=marked&&explicitPrompt.test(line)&&!(options.size===16&&options.has('P'));
       const choice=prompt?null:choiceLine.exec(line);
       if (choice) {
         const key=choice[1].normalize('NFKC').toUpperCase();
         const value=choice[2].trim();
+        firstOptionLine||=n+1;
         if (options.has(key)) invalid=true;
         options.set(key,value);
         lastKey=key;
@@ -241,8 +263,9 @@ function parseMarkdown(text, path='') {
       // numbered question or explicit Q: still starts a different prompt.
       // Retain the original diagram boundary so existing auto IDs do not
       // absorb a separate preceding illustration when a number is ambiguous.
-      const follow=afterDiagram&&!options.size&&!prompt&&!/^(?:#{1,6}\s+|\d+\s*[.．、)）])/.test(line);
+      const follow=(afterDiagram||promptLine)&&!options.size&&!prompt&&!/^(?:#{1,6}\s+|\d+\s*[.．、)）])/.test(line);
       if(!follow)discard();
+      if(prompt)promptLine=n+1;
       const plain=(prompt?line.slice(2).trimStart():line).replace(/^#{1,6}\s+/, '').trim();
       const tag=/\s+\^([\p{L}\p{N}_-]+)$/u.exec(plain);
       if (tag) id=tag[1];
@@ -256,6 +279,6 @@ function parseMarkdown(text, path='') {
     discard();
   }
   if(errors.length)return {questions,skipped:skipped+errors.length,markerErrors:errors};
-  return {questions,skipped,...(dividerIssue?{dividerIssue}:{})};
+  return {questions,skipped,...(dividerIssue?{dividerIssue}:formatIssue?{formatIssue}:{})};
 }
 module.exports={parseMarkdown};

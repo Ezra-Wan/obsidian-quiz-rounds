@@ -75,7 +75,36 @@ function studyRowMenu(row,Menu,items){
    menu.showAtPosition({x:rect.left+12,y:rect.bottom},row.ownerDocument)
   }else menu.showAtMouseEvent(e)
  }
- row.oncontextmenu=e=>show(e)
+ // In minimal mode the edit button is tucked into this menu. Some touch
+ // hosts omit contextmenu, others send it before or after the long press.
+ let hold=null,opened=false
+ function cancelHold(){
+  if(hold)clearTimeout(hold.timer)
+  hold=null
+ }
+ row.onpointerdown=e=>{
+  cancelHold();opened=false
+  if((e.pointerType!=="touch"&&e.pointerType!=="pen")||!e.isPrimary||e.button!==0||
+     !row.closest?.('.sv-panel[data-minimal="true"]')||e.target.closest("button:not(.sv-bank-pick),input"))return
+  hold={id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+   hold=null
+   if(!row.isConnected||!row.closest('.sv-panel[data-minimal="true"]'))return
+   opened=true
+   show(e)
+  },480)}
+ }
+ row.onpointermove=e=>{
+  if(hold&&e.pointerId===hold.id&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9)cancelHold()
+ }
+ row.onpointerup=row.onpointercancel=row.onlostpointercapture=cancelHold
+ row.oncontextmenu=e=>{
+  cancelHold()
+  if(opened){e.preventDefault();e.stopPropagation();return}
+  show(e)
+ }
+ row.addEventListener?.("click",e=>{
+  if(opened&&e.detail){e.preventDefault();e.stopImmediatePropagation();opened=false}
+ },true)
  row.onkeydown=e=>{if(e.key==="ContextMenu"||(e.shiftKey&&e.key==="F10"))show(e,true)}
 }
 

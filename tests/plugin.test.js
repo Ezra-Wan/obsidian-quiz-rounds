@@ -1477,9 +1477,12 @@ test('默认组和新组整行右键与 Shift+F10 可管理，重命名、取消
   groupEdit(lab,p,null,'期中',paths);
   assert.deepEqual([...menu(1).keys()],['重命名','编辑组','删除组']);
   menu(1,true).get('重命名')();
-  setName(p.groupDialog,'原组');p.groupDialog.contentEl.querySelector('.xr-save').click();
-  assert.equal(p.groupDialog.contentEl.querySelector('.xr-validation').hidden,false);
-  saveGroup(p,'期末');
+  assert.ok(!p.groupDialog);
+  const input=rowsOf(lab)[1].querySelector('.sv-rename-input');
+  const enter=()=>input.onkeydown({key:'Enter',preventDefault(){},stopPropagation(){}});
+  input.value='原组';enter();assert.equal(input.attrs['aria-invalid'],'true');
+  assert.equal(p.study.config.groups[1].name,'期中');
+  input.value='期末';input.oninput();enter();assert.ok(!lab.find('sv-rename-input'));
   assert.equal(rowsOf(lab)[1].attrs['aria-label'],'期末');
   mode(lab,'错题本');assert.deepEqual(rowsOf(lab).map(r=>r.querySelector('.sv-count').textContent),['1','1']);
   menu(1).get('删除组')();p.groupDialog.contentEl.querySelector('.xr-cancel').click();
@@ -1538,4 +1541,61 @@ test('原来使用单篇模式的用户重启后仍能继续刚选的组',()=>{
   assert.equal(reload.scopeGroup,active);
   assert.equal(reload.groups.length,2);
   assert.deepEqual(reload.groups.find(g=>g.id===active).ids,['new']);
+});
+
+test('双击或键盘激活只改组名，输入法、失焦及刷新不影响笔记',async()=>{
+ const lab=studyWorkspace(),p=await lab.start(),deck=p.study.config.groups[0];
+ const row=()=>rowsOf(lab)[0],name=()=>row().querySelector('.sv-bank-pick');
+ const field=()=>row().querySelector('.sv-rename-input');
+ const event=key=>({key,stopPropagation(){},preventDefault(){}});
+ name().click();assert.ok(!p.groupDialog&&!field());
+ name().ondblclick(event());assert.equal(field().value,'默认选择题组');
+ const first=field();
+ first.value='语文';first.oncompositionstart();first.onkeydown(event('Enter'));
+ assert.equal(field(),first);assert.equal(deck.name,'默认选择题组');
+ first.oncompositionend();first.onkeydown({...event('Enter'),isComposing:true});
+ first.onkeydown({...event('Enter'),keyCode:229});first.onkeydown({...event('Enter'),repeat:true});
+ assert.equal(field(),first);first.onkeydown(event('Escape'));
+ assert.ok(!field()&&!lab.disk.has(groupFile));
+ name().onclick({...event('Enter'),detail:0,isTrusted:true});field().value='   ';field().onkeydown(event('Enter'));
+ assert.equal(field().attrs['aria-invalid'],'true');field().onblur();
+ assert.equal(deck.name,'默认选择题组');
+ name().ondblclick(event());field().value='未分组';field().onkeydown(event('Enter'));
+ assert.ok(field().title.includes('保留'));field().onkeydown(event('Escape'));
+ const before=structuredClone(p.study.config);
+ name().ondblclick(event());const input=field();
+ input.value='  考前  ';p.study.render();p.study.render();
+ assert.equal(field(),input);input.onblur();await nextUpdate();await p.groupWrites;
+ assert.ok(!field()&&!p.groupDialog);
+ before.groups[0].name='考前';
+ assert.deepEqual(JSON.parse(lab.disk.get(groupFile)),before);
+ assert.equal(name().querySelector('.sv-label').textContent,'考前');
+ assert.ok(row().querySelector('.sv-count').attrs['aria-label'].startsWith('考前'));
+ row().querySelector('.sv-manage').click();assert.ok(p.groupDialog);
+ assert.equal(p.groupDialog.contentEl.querySelector('.xr-group-name').value,'考前');
+ p.groupDialog.close();p.onunload();
+});
+
+test('改名后按住编辑按钮时，刷新要等这次点击完成',async()=>{
+ const lab=studyWorkspace(),p=await lab.start(),panel=lab.find('sv-quiz');
+ const row=rowsOf(lab)[0],pick=row.querySelector('.sv-bank-pick'),edit=row.querySelector('.sv-manage');
+ const listeners=new Map(),find=panel.querySelector.bind(panel);
+ edit.ownerDocument.defaultView={
+  setTimeout,addEventListener:(key,fn)=>listeners.set(key,fn),
+  removeEventListener:key=>listeners.delete(key)
+ };
+ pick.ondblclick({preventDefault(){},stopPropagation(){}});
+ const field=row.querySelector('.sv-rename-input');
+ assert.equal(field.parentElement.children[0],field);
+ field.value='第二章';p.study.render();
+ panel.querySelector=s=>s==='button:active'?edit:find(s);
+ field.onblur();await nextUpdate();p.study.render();
+ assert.equal(row,rowsOf(lab)[0]);
+ panel.querySelector=find;
+ listeners.get('pointerup')({type:'pointerup'});
+ assert.equal(listeners.size,0);
+ edit.click();await nextUpdate();
+ assert.equal(p.groupDialog.contentEl.querySelector('.xr-group-name').value,'第二章');
+ assert.notEqual(row,rowsOf(lab)[0]);
+ p.groupDialog.close();p.onunload();
 });

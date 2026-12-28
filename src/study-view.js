@@ -2,7 +2,7 @@
 const api=require('obsidian');
 const {joinStudyArea,studyTools}=require('./study-area');
 const {catalog,unique,groupsFor}=require('./collections');
-const {studyGroupEditor,studyGroupHead,studyGroupRow,studyListScroll}=require('./group-controls');
+const {studyGroupEditor,studyGroupHead,studyGroupRow,studyListScroll,studyDeferRefresh}=require('./group-controls');
 const {inspectQuizNote}=require('./quiz-check');
 const {allowed}=require('./scope');
 const {modes,layouts}=require('./session');
@@ -181,7 +181,13 @@ function studyView(plugin,start,cfg){
         studyGroupRow(list,{
           Menu:api.Menu,setIcon:api.setIcon,group,review:false,done:wrongOnly?wrong:done,total,edit,
           quantity:wrongOnly?wrong:null,
-          editTitle:'编辑选择题组',context:groupActions(group),
+          editTitle:'编辑选择题组',editIcon:area?.groupEditIcon,remove:()=>deleteGroup(group),
+          groups:()=>cfg.groups,reserved:['未分组'],
+          rename:(deck,name)=>{
+            if(plugin.disposed||plugin.groupsLocked)return '选择题组暂时无法保存。';
+            // The list is filtered by available notes. Only change the stored name.
+            deck.name=group.name=name;refreshGroups();persist();
+          },
           details:{label:wrongOnly?'查看错题':'查看练习范围',open:inspect},
           metric:wrongOnly?'错题占比':'答题进度',empty:'暂无题目',
           goTitle:wrongOnly?'练习错题':done&&done<total?'继续练习':'开始练习',
@@ -225,13 +231,6 @@ function studyView(plugin,start,cfg){
       if(editor===dialog){editor=null;plugin.groupDialog=null}
     });
     plugin.groupDialog=editor;editor.open();
-  }
-  function groupActions(group){
-    return [
-      ['重命名','pencil',()=>editGroup(group,'rename')],
-      ['编辑组',area?.groupEditIcon||'rounds-group-edit',()=>editGroup(group,'notes')],
-      ['删除组','trash-2',()=>deleteGroup(group),true]
-    ];
   }
   function applyGroups(next,activate){
     cfg.groups=next;refreshGroups();
@@ -338,7 +337,7 @@ function studyView(plugin,start,cfg){
       if(page==='wrong')wrongView();else conflictView();
       root.scrollTop=top;return;
     }
-    if(!frame)return;
+    if(!frame||studyDeferRefresh(frame,()=>render()))return;
     const top=frame.querySelector('.sv-group-list')?.scrollTop||0;
     frame.replaceChildren();root=frame;
     ui=studyTools(root,api.setIcon);

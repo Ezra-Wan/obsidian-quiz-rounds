@@ -19,6 +19,23 @@ function secret(buffer, key) {
   const seq = [...buffer, key].slice(-code.length);
   return {seq, match:seq.join('|')===code.join('|')};
 }
+// An append-only edit must not reset an existing draft, change an already
+// shuffled order or grade a submitted page twice. Fresh rounds use the full
+// current bank. Wrong/history modes continue to use their own eligibility.
+function extendRound(saved,ids,mode){
+  const round=saved?.round,queue=round?.queue;
+  if(mode==='wrong'||mode==='history'||!Array.isArray(queue)||queue.length>=ids.length)return saved;
+  const known=new Set(queue);
+  const added=ids.filter(id=>!known.has(id));
+  if(known.size!==queue.length||added.length+queue.length!==ids.length)return saved;
+  if(!round.current&&round.done!==queue.length)return saved;
+  const tail=mode==='order'?added:createRound(added,mode).queue;
+  const next={...round,queue:[...queue,...tail],total:ids.length};
+  if(round.current)return {...saved,round:next};
+  next.current=tail[0];next.extra=false;
+  return {...saved,round:next,selected:[],unknown:false,result:null,view:null};
+}
+
 function practice(banks, data) {
   if (!banks.length) throw Error('没有可读的题库');
   if (data != null && (data.version !== 1 || !data.stats || !data.sessions)) {
@@ -43,13 +60,14 @@ function practice(banks, data) {
     if(mode!=='history') state.mode=mode;
     const slot = bank.id + '/' + mode;
     const saved=state.sessions[slot];
-    const previous=restart?saved:resumeMerged(saved,byId,bank.merge);
+    let previous=restart?saved:resumeMerged(saved,byId,bank.merge);
     if(previous!==saved){
       // Keep one original per affected bank/mode in the existing save. Like
       // other changes this is persisted only when the user next acts.
       state.beforeMerge??={};
       if(!Object.hasOwn(state.beforeMerge,slot))state.beforeMerge[slot]=saved;
     }
+    if(!restart)previous=extendRound(previous,ids,mode);
     const queue = previous?.round?.queue;
     const review=mode==='wrong'||mode==='history';
     const valid=Array.isArray(queue) && queue.every(k=>byId.has(k)) &&

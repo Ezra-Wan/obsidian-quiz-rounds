@@ -69,3 +69,46 @@ test('做完保留结算，重刷保留历史，错题不进入其他题库',()=
   p.open('demo','order');assert.equal(p.current(),undefined);
   p.open('demo','order',true);assert.equal(p.wrong,4);assert.equal(p.current().id,'sample-0');
 });
+
+test('追加新题保留顺序、随机和混合轮次，草稿与回看不丢，显式重开才重新排题',()=>{
+  for(const mode of ['order','random','mix']){
+    const partial={...sample,questions:sample.questions.slice(0,2)};
+    const p=practice([partial]);p.open(partial.id,mode,true);
+    p.choose(p.current().correct[0]);p.confirm();p.confirm();p.choose(0);
+    const base=structuredClone(p.state),old=structuredClone(p.run);
+    const next=practice([sample],base);
+    assert.equal(next.resumed,true);
+    assert.deepEqual(next.run.round.queue.slice(0,2),old.round.queue);
+    assert.equal(next.run.round.total,sample.questions.length);
+    assert.equal(next.run.round.current,old.round.current);
+    assert.deepEqual(next.run.selected,[0]);
+    assert.deepEqual(next.run.pages,old.pages);
+    assert.deepEqual(next.state.stats,p.state.stats);
+    assert.equal(next.browse(-1),true);
+    assert.equal(next.page().q.id,old.pages[0].q.id);
+    next.home();
+    const restored=practice([sample],structuredClone(next.state));
+    assert.deepEqual(restored.run.round.queue,next.run.round.queue);
+    restored.open(sample.id,mode,true);
+    assert.equal(restored.run.round.done,0);
+    assert.deepEqual(restored.run.selected,[]);
+  }
+});
+
+test('结算或交卷后追加题目只补剩下的题，不会重复记分',()=>{
+  const partial={...sample,questions:sample.questions.slice(0,1)};
+  for(const finished of [true,false]){
+    const p=practice([partial]);p.choose(0);p.confirm();
+    if(finished)p.confirm();
+    const next=practice([sample],structuredClone(p.state));
+    if(!finished){
+      assert.equal(next.page().result,p.run.result);
+      next.confirm();
+    }
+    assert.equal(next.current().id,sample.questions[1].id);
+    assert.equal(next.run.pages.length,1);
+    assert.equal(next.run.round.done,1);
+    assert.equal(next.run.seen,1);
+    assert.deepEqual(next.state.stats,p.state.stats);
+  }
+});

@@ -150,7 +150,7 @@ function studyView(plugin,start,cfg){
   function home(top=0){
     const create=studyGroupHead(ui,{
       labels:['选择题','错题本'],icons:['list-checks','book-x'],caption:'选择题',
-      createTitle:'新建选择题组',createText:'新建组',create:()=>editGroup(),
+      createTitle:'新建选择题组',create:()=>editGroup(),
       filtered:wrongOnly,change:next=>{
         wrongOnly=next;
         draw(list.scrollTop);

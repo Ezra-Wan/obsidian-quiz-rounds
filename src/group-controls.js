@@ -81,7 +81,7 @@ function studyRowMenu(row,Menu,items){
 
 // Two stable work modes. The thumb follows the pointer, while the rows
 // only change after release. A cancelled drag leaves the previous mode.
-function studyGroupHead(ui,{labels,icons,caption,createTitle,createText,create,filtered,change}){
+function studyGroupHead(ui,{labels,icons,caption,createTitle,create,filtered,change}){
  const head=ui.section(caption)
  head.replaceChildren()
  const rail=ui.el(head,"sv-mode")
@@ -90,12 +90,12 @@ function studyGroupHead(ui,{labels,icons,caption,createTitle,createText,create,f
  const thumb=ui.el(rail,"sv-mode-thumb",null,"span")
  thumb.setAttribute("aria-hidden","true")
  const buttons=labels.map((text,i)=>{
-  const button=ui.button(rail,"sv-action sv-mode-option",text,e=>{
+  const button=ui.button(rail,"sv-action sv-mode-option",null,e=>{
    if(suppress&&e.detail){suppress=false;return}
    select(i)
   },icons[i])
   button.setAttribute("role","radio")
-  button.setAttribute("aria-label",text)
+  button.setAttribute("aria-label",text);button.title=text
   button.onkeydown=e=>{
    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return
    const dir=rail.ownerDocument.defaultView?.getComputedStyle?.(rail)?.direction==="rtl"?-1:1
@@ -151,7 +151,7 @@ function studyGroupHead(ui,{labels,icons,caption,createTitle,createText,create,f
  rail.onpointerup=e=>release(e,false)
  rail.onpointercancel=rail.onlostpointercapture=e=>release(e,true)
  paint()
- const add=ui.button(head,"sv-action sv-tail",createText,create,"plus")
+ const add=ui.button(head,"sv-action sv-tail",null,create,"plus")
  add.setAttribute("aria-label",createTitle);add.title=createTitle
  return add
 }

@@ -488,6 +488,12 @@ if(process.env.RECALL_ROUNDS_ENTRY){
       const choices=rail.children.filter(b=>b.tag==='button');
       assert.deepEqual(choices.map(b=>b.attrs['aria-label']),kind==='quiz'?['选择题','错题本']:['背诵组','收藏题']);
       assert.equal(choices[0].children[0].children[0].icon,id);
+      assert.ok(!head.querySelector('.sv-label'));
+      const add=head.querySelector('.sv-tail');
+      assert.equal(add.title,kind==='quiz'?'新建选择题组':'新建背诵组');
+      for(const b of [...choices,add]){
+        assert.equal(b.title,b.attrs['aria-label']);assert.ok(b.querySelector('.sv-symbol'));
+      }
       assert.equal(choices[0].attrs['aria-checked'],'true');
       assert.deepEqual(head.children.filter(node=>node.tag==='button').map(b=>b.className),['sv-action sv-tail']);
     }

@@ -1047,6 +1047,8 @@ test('提示词按需复制，遵守范围和同名冲突，剪贴板失败时�
   const writes=plugin.writes.length;
   control.click();await nextUpdate();
   assert.match(copied[0],/题库\/导入\.md/);
+  assert.match(copied[0],/制表符/);assert.match(copied[0],/node main\.js --check/);
+  assert.match(copied[0],/复制识别结果/);assert.match(copied[0],/不能看到答案/);
   assert.match(copied[0],/<!-- quiz -->/);
   assert.doesNotMatch(copied[0],/背诵|私人日记|绝不能复制|data\.json/);
   assert.match(notices.at(-1),/原文件/);
@@ -1326,4 +1328,29 @@ test('浮窗发起的练习在主窗口挂载整个答题框，键盘也跟着�
   el.key('2');el.key(' ');
   assert.equal(el.querySelector('.yp-result').children[0].textContent,'答对了');
   p.dialog.close();await p.writing;p.onunload();
+});
+
+test('复制识别结果只取当前预览，提示词和预览不会自动复制答案或修改文件',async()=>{
+  const lab=studyWorkspace(),copied=[];
+  lab.w.containerEl=new Element();
+  lab.w.containerEl.ownerDocument.defaultView={...fakeWindow,navigator:{clipboard:{writeText:async s=>copied.push(s)}}};
+  lab.addNote('题库/私人.md','绝不复制\nA. 一\nB. 二\n答案：A');
+  lab.app.vault.getAbstractFileByPath=path=>lab.app.vault.getMarkdownFiles().find(f=>f.path===path);
+  const p=await lab.start();
+  await p.commands['import-questions']();
+  lab.find('sv-import-paste').click();
+  lab.find('sv-name').value='外来';
+  lab.find('sv-paste').value='<!-- quiz -->\nQ：含答案（B）\nA. 甲\nB. 乙\n答案：B\n解析：参考材料\n<!-- /quiz -->';
+  lab.find('sv-import-check').click();await nextUpdate();
+  assert.deepEqual(copied,[]);
+  lab.find('sv-copy-check').click();await nextUpdate();
+  assert.equal(copied.length,1);
+  assert.doesNotMatch(copied[0],/私人|绝不复制|外来|stats|session|groupName/);
+  const {recognized,reports}=JSON.parse(copied[0]);
+  assert.equal(recognized,1);assert.equal(reports.length,1);
+  assert.equal(reports[0].warnings[0].line,2);
+  assert.deepEqual(reports[0].questions[0].answerText,['乙']);
+  assert.equal(reports[0].questions[0].explanation,'参考材料');
+  assert.equal(lab.app.vault.getMarkdownFiles().length,1);assert.deepEqual(p.writes,[]);
+  p.onunload();
 });

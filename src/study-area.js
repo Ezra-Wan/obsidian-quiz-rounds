@@ -366,6 +366,16 @@ function studySurface(plugin,api,primary){
       rows.push(text(`背诵题放在选择题区域外。每题另起一行，以 ${marker} 开头接题目（引号内是格式数据，不含引号）。空一行，下面写原答案，保留要点和层次。其他文字不用这个开头。`,
         `Place long answers outside quiz blocks. Start each question on its own line with the literal ${marker} (data, without quotes), then the question. Leave a blank line, then copy the original answer, preserving all points and subpoints. Reserve that marker for questions.`));
     }else if(recall)rows.push(text('当前没有启用背诵识别规则。背诵题暂列待确认，提醒我先设置题目识别。','No recall rules are active. Set long answers aside and ask me to enable a matching rule.'));
+    rows.push(text('先按原件逐页或逐节清点。Word 要看表格、颜色标注和附录。扫描页按栏读，不能看图就标明哪些字未经核实。跨页残题单列。',
+      'Inventory every page or section, including Word tables, highlighted material and appendices. Read scans by column. Flag unverified OCR and set incomplete items aside.'));
+    if(quiz)rows.push(text('把挤在一行或被制表符隔开的选项拆成每项一行。①②等小项留在题干。把原卷填入括号的答案或选项旁的正确标记移到答案行，保留空括号。逐题检查答题前不能看到答案。',
+      'Split choices that share a line or tab. Keep numbered statements in the stem. Move printed keys and check marks to the answer field, leaving blanks. Review the stem and options for exposed answers.'));
+    if(recall?.marker)rows.push(text('核对每题下面的答案和小标题归属。单独成组的重点材料另计，保留原有标题。',
+      'Check each answer and its subheadings against the question. Count highlighted study sets separately, keeping their titles.'));
+    rows.push(text('有权限时，在各受信任的插件目录运行 node main.js --check 新文件.md --expect N，N 用原件清点出的本类入库数，未知就省略 --expect N。逐题对照原件，处理 issues 和 warnings。大文件可先用 --summary，再用 --line 行号 或 --find 关键词 查题。无执行权限时请我从 Learn 的检查页「复制识别结果」，没拿到结果只报整理数。',
+      'If permitted, run node main.js --check file.md --expect N in each trusted plugin directory. Count eligible items of that type from the original, omitting --expect N if unknown. Compare each question and answer against the source and review issues and warnings. For large files use --summary, then --line N or --find TEXT. Without execution permission ask me for “Copy check results” in Learn. Report only conversion counts until checked.'));
+    if(recall?.marker)rows.push(text('检查背诵题时，用 --marker 传入上文的识别标记，按普通参数传递。',
+      'For Recall, pass the marker shown above as a literal --marker argument.'));
     rows.push(text('交付可直接保存的 .md 文件，整篇不套代码块。缺答案、答案冲突、图文不清和不支持的题留在题库外，单列原文、题号或页码和原因。另核对「原题总数 = 各类入库数之和 + 待确认数」。不确定就标明。',
       'Keep items with missing or conflicting answers, unclear material, or unsupported formats out of the bank. List the originals separately with source numbers or pages and reasons. Deliver a .md file without an outer code fence. Separately reconcile the source count with output counts by type plus unresolved items. Flag uncertain counts.'));
     if(file)rows.push(text(`告诉我把新文件放在库内 ${file}，如有重名先换名。`,`Suggest saving the new file as ${file} in the vault. Use a fresh name on conflict.`));
@@ -527,6 +537,22 @@ function studySurface(plugin,api,primary){
         if(file)runTool(state,where,()=>openSource(file,item.line),'sv-issue');
         else elem(root,'div','sv-issue',where);
       }
+    }
+    // The explicit check action may include this note's answers. The import
+    // prompt remains separate and never receives any question text or history.
+    if(checks.some(([,row])=>row?.details)){
+      const copy=runTool(state,t('复制识别结果','Copy check results'),async()=>{
+        const clipboard=root.ownerDocument?.defaultView?.navigator?.clipboard||
+          doc?.defaultView?.navigator?.clipboard||globalThis.navigator?.clipboard;
+        const reports=checks.map(([,row])=>row?.details?.()).filter(Boolean);
+        const ok=reports.every(r=>!r.issues.length&&!r.warnings.length);
+        const recognized=reports.reduce((n,row)=>n+row.recognized,0);
+        try{
+          await clipboard.writeText(JSON.stringify({recognized,ok:recognized>0&&ok,reports}));
+          if(!dead&&Notice)new Notice(t('已复制 '+recognized+' 道题和检查结果。','Copied '+recognized+' questions and check results.'));
+        }catch{issue(state,t('无法复制，请检查剪贴板权限。','Could not copy. Check clipboard permissions.'))}
+      },'sv-copy-check');
+      copy.title=t('含本篇的题目、答案、解析和出错行','Includes this note’s questions, answers, explanations and flagged lines');
     }
     return total;
   }

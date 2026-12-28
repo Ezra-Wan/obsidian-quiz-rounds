@@ -1,30 +1,11 @@
 'use strict';
 const api=require('obsidian');
 const {joinStudyArea,studyTools}=require('./study-area');
-const {catalog,selection,groupsFor,checked,unique,signature,answerKey}=require('./collections');
-const {parseMarkdown}=require('./markdown');
+const {catalog,selection,groupsFor,checked,unique,signature}=require('./collections');
+const {inspectQuizNote}=require('./quiz-check');
 const {allowed}=require('./scope');
 const {modes,layouts}=require('./session');
 const visibleKey='study-view:visible:v1';
-
-// Extra diagnostics are collected only while a reader is inspecting a note.
-// They never change the serialized questions or their progress IDs.
-function inspectQuizNote(text,path){
-  const report={issues:[],lines:[]};
-  const {questions}=parseMarkdown(text,path,report);
-  const set=catalog([{id:'current',name:path,path,questions}]).join(['current']);
-  const issues=[...report.issues];
-  const first=new Map();
-  for(const [i,q] of questions.entries()){
-    const key=signature(q),prior=first.get(key);
-    if(!prior)first.set(key,{answer:answerKey(q),line:report.lines[i]});
-    else if(answerKey(q)!==prior.answer)issues.push({line:report.lines[i],reason:'与第 '+prior.line+' 行的答案不同'});
-  }
-  const summary=[];
-  if(report.marked&&!set.total&&!issues.length)summary.push('仅识别 quiz 标记内的题目');
-  if(set.duplicates)summary.push('合并重复题 '+set.duplicates+' 道');
-  return {count:set.total,summary,issues:issues.sort((a,b)=>a.line-b.line)};
-}
 
 function studyView(plugin,start,cfg){
   const {app}=plugin,w=app.workspace;

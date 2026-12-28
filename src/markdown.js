@@ -155,11 +155,13 @@ function readExplanation(raw,lines,start,first,end,marked,blocks) {
 
 function parseMarkdown(text, path='',inspection=null) {
   const questions=[];
-  let dividerIssue,formatIssue,promptLine=0,firstOptionLine=0;
+  let dividerIssue,formatIssue,promptLine=0,firstOptionLine=0,stemLine=0;
+  const optionLines=inspection?.fields?[]:null;
   let skipped=0, stem='', idStem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
   function reset() {
     stem=''; idStem=''; id=''; options=new Map(); invalid=false; last=null; lastKey=''; afterDiagram=false;
-    promptLine=firstOptionLine=0;
+    promptLine=firstOptionLine=stemLine=0;
+    if(optionLines)optionLines.length=0;
   }
   function report(line,reason){
     // Only point to an actual candidate, never arbitrary prose in ordinary notes.
@@ -203,7 +205,11 @@ function parseMarkdown(text, path='',inspection=null) {
       multiple:correct.length>1, explanation:'', path
     };
     questions.push(q);
-    if(inspection)inspection.lines.push(promptLine||Math.max(1,firstOptionLine-1));
+    if(inspection){
+      const start=stemLine||promptLine||Math.max(1,firstOptionLine-1);
+      inspection.lines.push(start);
+      inspection.fields?.push({line:start,answerLine:line,endLine:line,labels:keys,optionLines:optionLines.slice()});
+    }
     reset(); last=q;
   }
   const raw=text.replace(/^\uFEFF/,'').split(/\r\n?|\n/);
@@ -228,6 +234,7 @@ function parseMarkdown(text, path='',inspection=null) {
   }
   for(const [start,end] of ranges){
     for(let n=start;n<end;n++){
+      const sourceLine=n+1;
       let line=lines[n];
       const literal=blocks.get(n);
       if(literal)n=literal.end;
@@ -258,6 +265,7 @@ function parseMarkdown(text, path='',inspection=null) {
         if (last) {
           const block=readExplanation(raw,lines,n,explanation[2],end,marked,blocks);
           last.explanation=block.text;
+          if(inspection?.fields)inspection.fields.at(-1).endLine=block.end+1;
           n=block.end;
           last=null;
         }
@@ -284,7 +292,12 @@ function parseMarkdown(text, path='',inspection=null) {
       if (choice) {
         const key=choice[1].normalize('NFKC').toUpperCase();
         const value=choice[2].trim();
-        firstOptionLine||=n+1;
+        firstOptionLine||=sourceLine;
+        if(optionLines)optionLines.push(sourceLine);
+        if(inspection?.inline){
+          const plain=mediaParts(value).filter(p=>p.type==='text').map(p=>p.raw).join(' ').normalize('NFKC');
+          if(/(?:^|[\s，；;、。]|(?<=[\u3400-\u9fff]))[B-Z][.、)]\s*\S/u.test(plain))inspection.inline.push(sourceLine);
+        }
         if (options.has(key)) invalid=true;
         options.set(key,value);
         lastKey=key;
@@ -297,7 +310,8 @@ function parseMarkdown(text, path='',inspection=null) {
       // absorb a separate preceding illustration when a number is ambiguous.
       const follow=(afterDiagram||promptLine)&&!options.size&&!prompt&&!/^(?:#{1,6}\s+|\d+\s*[.．、)）])/.test(line);
       if(!follow)discard();
-      if(prompt)promptLine=n+1;
+      if(prompt)promptLine=sourceLine;
+      stemLine||=sourceLine;
       const plain=(prompt?line.slice(2).trimStart():line).replace(/^#{1,6}\s+/, '').trim();
       const tag=/\s+\^([\p{L}\p{N}_-]+)$/u.exec(plain);
       if (tag) id=tag[1];

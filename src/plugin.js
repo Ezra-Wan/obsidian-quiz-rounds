@@ -53,11 +53,11 @@ class PracticeModal extends Modal {
     const root=this.contentEl;
     root.textContent='正在读取题库…';
     try{
-      const [{banks,skipped,markerWarning},store]=await Promise.all([
+      const [{banks,skipped,markerWarning,markerLocation},store]=await Promise.all([
         this.plugin.library.all(),this.plugin.getProgress()
       ]);
       if(this.closed)return;
-      this.plugin.study.update(banks,store,markerWarning);
+      this.plugin.study.update(banks,store,markerWarning,markerLocation);
       if(!banks.length){
         root.textContent=markerWarning || '没有找到可练习的题目。右键笔记或文件夹选择「加入学习范围」，也可把 Markdown 放到「题库」文件夹。'+(skipped?' 已跳过 '+skipped+' 项。':'');
         return;
@@ -157,8 +157,8 @@ module.exports=class PracticePlugin extends Plugin {
     this.syncHandle=setTimeout(async()=>{
       if(this.disposed)return;
       try{
-        const [{banks,markerWarning},data]=await Promise.all([this.library.all(),this.getProgress()]);
-        if(!this.disposed)this.study.update(banks,this.latest||data,markerWarning);
+        const [{banks,markerWarning,markerLocation},data]=await Promise.all([this.library.all(),this.getProgress()]);
+        if(!this.disposed)this.study.update(banks,this.latest||data,markerWarning,markerLocation);
       }catch{if(!this.disposed)new Notice('题库暂时不能同步，请检查文件权限。')}
     },delay);
   }

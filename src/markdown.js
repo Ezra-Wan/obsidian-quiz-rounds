@@ -153,7 +153,7 @@ function readExplanation(raw,lines,start,first,end,marked,blocks) {
   return {text:parts.join('\n').trim(),end:i-1};
 }
 
-function parseMarkdown(text, path='') {
+function parseMarkdown(text, path='',inspection=null) {
   const questions=[];
   let dividerIssue,formatIssue,promptLine=0,firstOptionLine=0;
   let skipped=0, stem='', idStem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
@@ -163,12 +163,15 @@ function parseMarkdown(text, path='') {
   }
   function report(line,reason){
     // Only point to an actual candidate, never arbitrary prose in ordinary notes.
-    if(!formatIssue&&(marked||firstOptionLine&&options.size>=2&&stem))formatIssue={line,reason};
+    if(!(marked||firstOptionLine&&options.size>=2&&stem))return;
+    formatIssue??={line,reason};
+    if(inspection)inspection.issues.push({line,reason});
   }
   function discard() {
     if(options.size||invalid||promptLine){
       skipped++;
       if(marked)report(promptLine||firstOptionLine,options.size?'缺少答案行':'题干后缺少选项和答案');
+      else if(inspection&&stem&&options.size>=2)inspection.issues.push({line:promptLine||firstOptionLine,reason:'缺少答案行'});
     }
     reset();
   }
@@ -200,11 +203,29 @@ function parseMarkdown(text, path='') {
       multiple:correct.length>1, explanation:'', path
     };
     questions.push(q);
+    if(inspection)inspection.lines.push(promptLine||Math.max(1,firstOptionLine-1));
     reset(); last=q;
   }
   const raw=text.replace(/^\uFEFF/,'').split(/\r\n?|\n/);
   const lines=raw.map(s=>s.trim().replace(/^(?:>\s*)+/,''));
   const {ranges,marked,errors,blocks}=quizRegions(lines,raw);
+  if(inspection){
+    inspection.marked=marked;
+    inspection.issues.push(...errors);
+    if(marked&&!errors.length){
+      // Warn only about actual runs of options outside the marked regions.
+      // Code, comments, notes and YAML have already been masked above.
+      let range=0;
+      for(let i=0;i<lines.length-1;i++){
+        while(range<ranges.length&&i>=ranges[range][1])range++;
+        if(range<ranges.length&&i>=ranges[range][0])continue;
+        if(lines[i]&&lines[i+1]&&choiceLine.exec(lines[i])?.[1].normalize('NFKC').toUpperCase()==='A'&&
+          choiceLine.exec(lines[i+1])?.[1].normalize('NFKC').toUpperCase()==='B'){
+          inspection.issues.push({line:i+1,reason:'选项在 quiz 标记之外'});
+        }
+      }
+    }
+  }
   for(const [start,end] of ranges){
     for(let n=start;n<end;n++){
       let line=lines[n];
@@ -221,6 +242,7 @@ function parseMarkdown(text, path='') {
           const label=choiceLine.exec(tail)?.[1].normalize('NFKC').toUpperCase();
           if(label==='A'||((options.size||promptLine)&&(answerLine.test(tail)||label&&label!=='Q'))){
             dividerIssue??={line:n+1,divider:line};
+            if(inspection)inspection.issues.push({line:n+1,reason:line+' 截断了题目，题内横线请放进代码块'});
             // Only the orphaned options/answer count as a skipped question.
             // No option, ID or answer crosses the separator.
             reset();continue;

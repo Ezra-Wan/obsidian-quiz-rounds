@@ -1,9 +1,30 @@
 'use strict';
 const api=require('obsidian');
 const {joinStudyArea,studyTools}=require('./study-area');
-const {catalog,selection,groupsFor,checked,unique,signature}=require('./collections');
+const {catalog,selection,groupsFor,checked,unique,signature,answerKey}=require('./collections');
+const {parseMarkdown}=require('./markdown');
+const {allowed}=require('./scope');
 const {modes,layouts}=require('./session');
 const visibleKey='study-view:visible:v1';
+
+// Extra diagnostics are collected only while a reader is inspecting a note.
+// They never change the serialized questions or their progress IDs.
+function inspectQuizNote(text,path){
+  const report={issues:[],lines:[]};
+  const {questions}=parseMarkdown(text,path,report);
+  const set=catalog([{id:'current',name:path,path,questions}]).join(['current']);
+  const issues=[...report.issues];
+  const first=new Map();
+  for(const [i,q] of questions.entries()){
+    const key=signature(q),prior=first.get(key);
+    if(!prior)first.set(key,{answer:answerKey(q),line:report.lines[i]});
+    else if(answerKey(q)!==prior.answer)issues.push({line:report.lines[i],reason:'与第 '+prior.line+' 行的答案不同'});
+  }
+  const summary=[];
+  if(report.marked&&!set.total&&!issues.length)summary.push('仅识别 quiz 标记内的题目');
+  if(set.duplicates)summary.push('合并重复题 '+set.duplicates+' 道');
+  return {count:set.total,summary,issues:issues.sort((a,b)=>a.line-b.line)};
+}
 
 function studyView(plugin,start,cfg){
   const {app}=plugin,w=app.workspace;
@@ -75,7 +96,8 @@ function studyView(plugin,start,cfg){
       if(!plugin.groupsLocked)persist();
     }
   }
-  function update(list,data,warning=''){
+  let warningSource,hiddenWarning;
+  function update(list,data,warning='',source){
     if(plugin.disposed)return;
     if(data){progress=data;stats=data.stats||{}}
     if(list){
@@ -86,12 +108,15 @@ function studyView(plugin,start,cfg){
         nameCounts.set(b.name,(nameCounts.get(b.name)||0)+1);
         if(b.path)paths.set(b.path,b);
       }
+      if(dataWarning!==warning)hiddenWarning=null;
+      warningSource=source;
       groups=groupsFor(cfg,banks);dataWarning=warning;
       lastPath=lastPath||w?.getActiveFile?.()?.path;
       if(cfg.follow&&!cfg.combined&&(initial||!before))single=current()?.id||single;
       if(!byId(single))single=[cfg.single,progress?.bank,banks[0]?.id].find(id=>byId(id));
     }
     if(page!=='edit')render();
+    area?.changed?.();
   }
   function selectBank(id){
     cfg.single=single=id||null;cfg.combined=false;preview=false;answers.clear();
@@ -216,12 +241,13 @@ function studyView(plugin,start,cfg){
     ui.button(head,'sv-action sv-tail','组库',openGroupsPage,'layers');
     if(!ids.length){
       const name=!ready?'正在读取题库…':banks.length?'选择题库':'添加题库';
-      const pick=ui.button(root,'sv-alt sv-full',name,()=>banks.length?go('banks'):area.settings('quiz'),'folder-open');
+      const pick=ui.button(root,'sv-alt sv-full',name,()=>banks.length?go('banks'):area.inspect('import'),'folder-open');
       pick.disabled=!ready;return;
     }
     const caption=ids.length===1?label(byId(ids[0])):chosen().map(g=>g.name).join(' + ');
     const set=summary(ids);
-    const track=ui.progress(caption,set.done,set.total,()=>go('banks'),caption+' · 切换题库');
+    const track=ui.progress(caption,set.done,set.total,()=>go('banks'),caption+' · 切换题库',false,
+      {label:'已答题数 · 查看练习范围',open:()=>area.inspect('quiz')});
     actions(set,ids,track);
   }
   function picker(){
@@ -405,7 +431,15 @@ function studyView(plugin,start,cfg){
     navigate(titles[page],back);
     root.replaceChildren();
     if(plugin.groupsLocked||saveWarning)ui.el(root,'sv-warning','分组暂未保存，请检查文件。');
-    if(dataWarning)ui.el(root,'sv-warning',dataWarning);
+    if(dataWarning&&dataWarning!==hiddenWarning&&page==='home'){
+      if(!warningSource)ui.el(root,'sv-warning',dataWarning);
+      else{
+        const {path,line}=warningSource,box=ui.el(root,'sv-file-warning');
+        const jump=ui.button(box,'sv-action',path.split('/').pop()+' · 第 '+line+' 行',()=>area.locate(path,line),'file-warning');
+        jump.title=dataWarning;jump.setAttribute('aria-label',dataWarning);
+        ui.symbol(box,'x','关闭格式提示',()=>{hiddenWarning=dataWarning;render()});
+      }
+    }
     ({home,groups:groupView,banks:picker,wrong:wrongView,resolve:conflictView,edit:editor})[page]();
     if(scroller)scroller.scrollTop=top;
   }
@@ -484,7 +518,30 @@ function studyView(plugin,start,cfg){
     const old=single;follow(file);
     if(old!==single&&page!=='edit'&&page!=='resolve')render();
   });
+  function inspect(path,text,file){
+    const info=inspectQuizNote(text,path);
+    if(!plugin.inScope(path)){
+      info.summary.unshift(allowed(path)?'未加入选择题范围':'所在目录不参与识别');
+      if(file&&allowed(path)&&!plugin.scopeLocked)info.action={label:'加入范围',run:()=>plugin.scope(path,true)};
+    }else if(!info.count&&!info.issues.length)info.summary.push('识别题干、连续选项和答案行');
+    return info;
+  }
+  function coverage(){
+    const ids=activeIds(),set=summary(ids);
+    const entries=[];
+    for(const id of ids){
+      const b=byId(id);if(!b)continue;
+      const x=summary([id]);
+      entries.push({path:b.path,label:label(b),number:x.done+' / '+x.total+(x.wrong.length?' · 错 '+x.wrong.length:'')});
+    }
+    const totals=['已答 '+set.done+' / '+set.total,'错题 '+set.wrong.length];
+    if(set.duplicates)totals.push('重复 '+set.duplicates);
+    if(set.conflicts.length)totals.push('答案冲突 '+set.conflicts.length);
+    const name=cfg.combined?chosen().map(g=>g.name).join(' + '):entries[0]?.label;
+    return {title:'练习范围',name:name||'选择题',text:totals.join(' · '),entries,actions:[{label:'错题本',run:enterWrong}]};
+  }
   area=joinStudyArea(plugin,api,{
+    inspect,coverage,imported:()=>plugin.schedule(0),
     importRules:()=>({includes:path=>plugin.inScope(path)}),
     id:'quiz',order:1,name:(t=zh=>zh)=>t('选择题','Quiz'),visible:()=>visible,toggle,mount,preferences,livePreferences:true
   });
@@ -502,4 +559,4 @@ function studyView(plugin,start,cfg){
     dispose(){area.dispose();answers.clear();banks=[]}
   };
 }
-module.exports={studyView};
+module.exports={studyView,inspectQuizNote};

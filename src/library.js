@@ -69,7 +69,7 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       }
     }
     const entries=[];
-    let skipped=0,markerWarning;
+    let skipped=0,markerWarning,markerLocation;
     for (const {file,path} of files) {
       const prev=byPath.get(path);
       let parsed;
@@ -84,6 +84,10 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       }
       skipped+=parsed.skipped;
       const issue=parsed.markerErrors?.[0];
+      if(!markerWarning){
+        const line=(issue||parsed.dividerIssue||parsed.formatIssue)?.line;
+        if(line)markerLocation={path,line};
+      }
       if(issue&&!markerWarning)markerWarning=path+' 第 '+issue.line+' 行，'+issue.reason+'。已跳过不完整的区域。';
       if(parsed.dividerIssue&&!markerWarning){
         const {line,divider}=parsed.dividerIssue;
@@ -130,7 +134,7 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       try{await storage?.save(next);dirty=false}
       catch{dirty=true;onWarning('题库索引暂时无法保存，仍可从 Markdown 读取。')}
     }
-    return {banks:entries,skipped,...(markerWarning?{markerWarning}:{})};
+    return {banks:entries,skipped,...(markerWarning?{markerWarning}:{}),...(markerLocation?{markerLocation}:{})};
   }
   function sync() {
     const job=pending.then(refresh,refresh);

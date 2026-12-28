@@ -445,10 +445,11 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     const note=lab.addNote('题库/示例.md','判断？\nA 对\nB 错\n答案：A');
     const peer=lab.wire(new mod.exports(),'xigai-mirror');
     const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
-    Object.assign(peer,{document:doc,guideLang:'zh',guideBlocks:new Set(),idx:new Map(),items:[{members:[1],qs:[{key:'q1'},{key:'q2'}]}],
+    Object.assign(peer,{document:doc,guideLang:'zh',idx:new Map(),items:[{members:[1],qs:[{key:'q1'},{key:'q2'}]}],
       obs:{disconnect(){},observe(){}},s:{marks:{q1:2},skip:{},sections:{},decks:[{id:1,name:'随手背'}],options:{}},
       targets:new WeakMap()});
     const changes=[];lab.w.on('study-view:change-v1',value=>changes.push(value));
+    lab.settings.set('study-view:look:v2',{minimal:true});
     const isolated=await otherVault.start();
     if(first==='recall')peer.registerStudyView();
     const quiz=await lab.start();
@@ -478,6 +479,8 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(lab.find('sv-title').textContent,'Quiz & Recall');
     assert.equal(lab.panes[0].view.getDisplayText(),'Quiz & Recall');
     assert.equal(otherVault.find('sv-title').textContent,'Quiz');
+    assert.equal(lab.root().getAttribute('data-minimal'),'true');
+    assert.equal(otherVault.root().getAttribute('data-minimal'),'false');
     assert.equal(lab.find('sv-kind-name'),undefined);
     assert.equal(lab.find('sv-config'),undefined);
     assert.equal(lab.panes[0].view.contentEl.all().filter(x=>x.className?.split(' ').includes('sv-settings')).length,1);
@@ -528,6 +531,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(toggles().length,1);assert.notEqual(toggles()[0],oldToggle);
     oldToggle.callback();assert.equal(other.studyVisible??other.study.visible,true);
     assert.equal(lab.find('sv-title').textContent,first==='quiz'?'Recall':'Quiz');
+    assert.equal(lab.root().getAttribute('data-minimal'),'true');
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(icons.marks.size,2);
     await original.callback();await learn().callback();
@@ -829,6 +833,32 @@ test('打包版设置齿轮能打开原生设置，个性化和题库偏好分�
   assert.equal(p.dialog.contentEl.querySelector('.yp-result').children[0].textContent,'答对了');
   p.dialog.close();await p.writing;p.onunload();
 });
+test('极简模式即时生效，旧配置默认关闭，恢复默认不改题组和记录',async()=>{
+  const lab=studyWorkspace();
+  const key='study-view:look:v2';
+  const old={size:22,color:'#4488ff',fontSize:16};
+  lab.settings.set(key,old);
+  const p=await lab.start(),tab=lab.tabs[0];
+  const row=lab.find('sv-group-row'),before=structuredClone(p.study.config);
+  assert.equal(lab.root().getAttribute('data-minimal'),'false');
+  tab.display();tab.triggers.get('look').click();
+  const toggle=tab.look.querySelector('.sv-minimal-switch');
+  assert.equal(toggle.checked,false);
+  assert.equal(toggle.attrs.role,'switch');
+  assert.equal(toggle.attrs['aria-label'],'极简模式');
+  toggle.checked=true;toggle.onchange();
+  assert.equal(lab.root().getAttribute('data-minimal'),'true');
+  assert.equal(lab.find('sv-group-row'),row);
+  assert.deepEqual(lab.settings.get(key),{...old,minimal:true});
+  assert.deepEqual([...showGroupMenu(lab,row,true).keys()],['重命名','编辑组','删除组']);
+  tab.containerEl.all().find(e=>e.attrs['aria-label']==='学习面板 · 恢复默认').click();
+  assert.equal(toggle.checked,false);
+  assert.equal(lab.root().getAttribute('data-minimal'),'false');
+  assert.deepEqual(lab.settings.get(key),{size:19,fontSize:14,color:null});
+  assert.deepEqual(p.study.config,before);
+  assert.deepEqual(p.writes,[]);
+  tab.hide();p.onunload();
+});
 test('设置页的键盘导航不写进度，快捷键和外观独立保存',async()=>{
   const lab=studyWorkspace(),p=await lab.start();
   const tab=lab.tabs[0];tab.display();
@@ -1090,7 +1120,14 @@ test('选择题的显示名已更新，原安装目录和插件 ID 保持不变'
   assert.doesNotMatch(manifest.description,/Obsidian|Learn|[\r\n]/i);
 });
 
-test('随包的导入示例可以直接练，代码行和大题不会拆出额外的选择题',()=>{
+test('发布包不注册教程，不依赖示例题库，版本与最低兼容版本一致',()=>{
+  const manifest=JSON.parse(fs.readFileSync(path.join(release,'manifest.json'),'utf8'));
+  const versions=JSON.parse(fs.readFileSync(path.join(__dirname,'../versions.json'),'utf8'));
+  assert.equal(versions[manifest.version],manifest.minAppVersion);
+  assert.doesNotMatch(fs.readFileSync(path.join(release,'main.js'),'utf8'),/quiz-rounds-guide|mountRoundsGuide|registerQuizGuide|行星小测/);
+  assert.doesNotMatch(fs.readFileSync(path.join(release,'styles.css'),'utf8'),/rounds-tutor|rounds-lesson/);
+});
+test('导入模板区分选择题、代码与大题',()=>{
   const skill=fs.readFileSync(path.join(release,'SKILL.md'),'utf8').replaceAll('\r\n','\n');
   assert.equal(skill,fs.readFileSync(path.join(__dirname,'../SKILL.md'),'utf8').replaceAll('\r\n','\n'));
   const source=skill.match(/\x60{4}markdown\n([\s\S]*?)\n\x60{4}/)[1];

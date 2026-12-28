@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {practice}=require('../src/session');
-const demo=require('../demo.json');
+const fixture=require('./practice-fixture');
 
 function submit(app, choices=app.current().correct) {
   for(const index of choices) app.choose(index);
@@ -11,7 +11,7 @@ function submit(app, choices=app.current().correct) {
 }
 
 test('预览不显示答案，前后翻页不判分、不改计时模型、不丢多选草稿',()=>{
-  const bank=structuredClone(demo);
+  const bank=structuredClone(fixture);
   bank.questions[3].explanation='仅交卷后可见';
   const app=practice([bank]);
   assert.equal(app.browse(-1),false);
@@ -27,7 +27,7 @@ test('预览不显示答案，前后翻页不判分、不改计时模型、不�
     assert.equal(app.current().id,'sample-2');
     view.q.options.reverse();
     view.selected.push(3);
-    assert.deepEqual(app.page().q.options,demo.questions[view.index-1].options);
+    assert.deepEqual(app.page().q.options,fixture.questions[view.index-1].options);
     if(direction>0){
       assert.deepEqual(view.q.correct,[]);
       assert.equal(view.q.explanation,'');
@@ -44,9 +44,9 @@ test('预览不显示答案，前后翻页不判分、不改计时模型、不�
 });
 
 test('错题本预览与实际翻题同步跳过已移出的题',()=>{
-  const app=practice([demo]);
-  for(const q of demo.questions) app.state.stats[q.id]={errors:1,streak:0};
-  app.open('demo','wrong');
+  const app=practice([fixture]);
+  for(const q of fixture.questions) app.state.stats[q.id]={errors:1,streak:0};
+  app.open('test-bank','wrong');
   app.state.stats['sample-1'].streak=3;
   assert.equal(app.browse(1),true);
   assert.equal(app.page().index,3);
@@ -59,7 +59,7 @@ test('错题本预览与实际翻题同步跳过已移出的题',()=>{
 });
 
 test('右翻已交卷题遵循原调度，重复出现的同一道题保留两次选择及当时解析',()=>{
-  const bank=structuredClone(demo);
+  const bank=structuredClone(fixture);
   bank.questions[0].explanation='原解析';
   const app=practice([bank]);
   submit(app,[0]);
@@ -89,7 +89,7 @@ test('右翻已交卷题遵循原调度，重复出现的同一道题保留两�
     trail.push([view.index,view.extra,view.selected,view.result]);
     if(view.q.id==='sample-0'){
       assert.equal(view.q.explanation,'原解析');
-      assert.deepEqual(view.q.options,demo.questions[0].options);
+      assert.deepEqual(view.q.options,fixture.questions[0].options);
       assert.deepEqual(view.q.correct,[1]);
     }
   }
@@ -103,15 +103,15 @@ test('右翻已交卷题遵循原调度，重复出现的同一道题保留两�
 });
 
 test('旧版只迁移最后已提交的答案，不虚构早先记录，不重复判分',()=>{
-  const app=practice([demo]);
+  const app=practice([fixture]);
   submit(app);
   app.choose(-1);
   app.confirm();
   delete app.run.pages;
-  const restored=practice([demo],structuredClone(app.state));
+  const restored=practice([fixture],structuredClone(app.state));
   assert.equal(restored.page().index,2);
   assert.equal(restored.browse(-1),false);
-  restored.open('demo','order');
+  restored.open('test-bank','order');
   assert.equal(restored.browse(1),true);
   assert.equal(restored.browse(-1),true);
   assert.equal(restored.page().unknown,true);
@@ -119,10 +119,10 @@ test('旧版只迁移最后已提交的答案，不虚构早先记录，不重�
   assert.equal(restored.browse(-1),false);
   assert.equal(restored.run.seen,2);
   assert.equal(restored.state.stats['sample-1'].attempts,1);
-  restored.open('demo','mix');
+  restored.open('test-bank','mix');
   assert.equal(restored.page().kind,'live');
   assert.equal(restored.page().canPrev,false);
-  restored.open('demo','order',true);
+  restored.open('test-bank','order',true);
   assert.equal(restored.page().index,1);
   assert.equal(restored.page().canPrev,false);
 });

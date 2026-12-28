@@ -1,4 +1,5 @@
 'use strict';
+const {normalize}=require('./question-text');
 
 // Translate only a saved run that actually contains a known duplicate.
 // Other edits (deleted questions, new cards, changed answers) still use the
@@ -52,8 +53,7 @@ function resumeMerged(saved,byId,merge){
     // Only rebind a draft if BOTH layouts are present in the same
     // answer-equivalent group, never after an arbitrary source edit.
     const [options]=JSON.parse(saved.view);
-    const norm=s=>s.normalize('NFC').trim().replace(/[ \t]+/g,' ');
-    const from=options.map(norm),to=target.options.map(norm);
+    const from=options.map(normalize),to=target.options.map(normalize);
     if(new Set(to).size===to.length&&from.every(s=>to.includes(s))){
       run.selected=run.selected.map(i=>to.indexOf(from[i]));
       if(run.selected.some(i=>i<0))run.selected=[];

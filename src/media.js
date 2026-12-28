@@ -21,23 +21,7 @@ function imageToken(raw,wiki,alt,target) {
 // parseMarkdown stores literal blocks with matching, unlabelled fences.
 // Tokenize the surrounding prose independently so even a pair of dollar
 // signs cannot cause code between them to be evaluated as a formula.
-const literalFence=/^(\x60{3,}|~{3,})\n([\s\S]*?)^\1$/gm;
-// Keep whitespace and punctuation inside programs significant for IDs,
-// duplicate detection and matching a shuffled answer to its source.
-function normalizeOutsideCode(format){
-  return text=>{
-    if(!text.includes('\n'))return format(text);
-    let from=0;
-    const parts=[];
-    for(const m of text.matchAll(literalFence)){
-      parts.push(format(text.slice(from,m.index)),m[2]);
-      from=m.index+m[0].length;
-    }
-    if(!from)return format(text);
-    parts.push(format(text.slice(from)));
-    return '\0'+JSON.stringify(parts);
-  };
-}
+const {literalFence}=require('./question-text');
 
 function mediaParts(text) {
   const parts=[];
@@ -172,4 +156,4 @@ function createMediaRenderer(app,api){
   };
 }
 
-module.exports={mediaParts,resolveImage,createMediaRenderer,normalizeOutsideCode};
+module.exports={mediaParts,resolveImage,createMediaRenderer};

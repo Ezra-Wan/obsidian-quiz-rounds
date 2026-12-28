@@ -1,5 +1,6 @@
 'use strict';
-const {mediaParts,normalizeOutsideCode}=require('./media');
+const {mediaParts}=require('./media');
+const {normalizeOutsideCode}=require('./question-text');
 const {stripNumber,legacyIdText}=require('./numbering');
 
 // The display text stays as written. Only identity matching ignores whitespace,

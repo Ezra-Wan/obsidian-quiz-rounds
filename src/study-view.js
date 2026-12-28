@@ -80,7 +80,7 @@ function studyView(plugin,start,cfg){
     if(data){progress=data;stats=data.stats||{}}
     if(list){
       const initial=!ready,before=current()?.id;
-      ready=true;banks=list.filter(b=>!b.path||plugin.inScope(b.path));db=catalog(banks);
+      ready=true;banks=list.filter(b=>!b.path||plugin.inScope(b.path));db=catalog(banks,progress?.sessions);
       nameCounts.clear();paths.clear();
       for(const b of banks){
         nameCounts.set(b.name,(nameCounts.get(b.name)||0)+1);
@@ -140,7 +140,7 @@ function studyView(plugin,start,cfg){
     return {ids:activeIds(),mode:cfg.mode,answers:new Map(answers)};
   }
   function resolve(request,list,store){
-    const set=catalog(list).join(request.ids,store?.stats||{},request.answers);
+    const set=catalog(list,store?.sessions).join(request.ids,store?.stats||{},request.answers);
     if(set.missing)throw Error('部分题库已变更，请重新选择。');
     if(set.conflicts.length)throw Error('题库存在新的答案冲突，请回到 Learn 选择来源。');
     let {questions,id,name}=set;

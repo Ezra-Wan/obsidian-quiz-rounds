@@ -14,7 +14,7 @@ function bundle(names) {
     '  if(!cache[name]){ const m={exports:{}}; modules[name](m,load); cache[name]=m.exports; }\n'+
     '  return cache[name];\n}\n';
 }
-const shared=['engine','latency','round-merge','session','ui'];
+const shared=['engine','latency','question-text','round-merge','session','ui'];
 write('yiji-practice/manifest.json',read('manifest.json'));
 write('yiji-practice/styles.css',read('styles.css'));
 write('yiji-practice/SKILL.md',read('SKILL.md'));

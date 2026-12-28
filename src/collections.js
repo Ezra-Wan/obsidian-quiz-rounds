@@ -2,13 +2,11 @@
 const {active}=require('./engine');
 const {stripNumber}=require('./numbering');
 const unique=xs=>Array.from(new Set(xs));
-const {normalizeOutsideCode}=require('./media');
-const normalize=normalizeOutsideCode(s=>s.normalize('NFC').trim().replace(/[ \t]+/g,' '));
+const {normalize,answerKey,answerOrder}=require('./question-text');
 // A comparison key is never a progress id. Keep the original question in
 // the source note, the exercise, snapshots and the answer-source picker.
 const signature=(q)=>JSON.stringify([normalize(stripNumber(q.stem)),q.options.map(normalize).sort()]);
 const originalKey=q=>JSON.stringify([normalize(q.stem),q.options.map(normalize).sort()]);
-const answerKey=q=>JSON.stringify(q.correct.map(i=>normalize(q.options[i])).sort());
 const stamp=q=>JSON.stringify([q.options,q.correct]);
 const read=(obj,key)=>Object.hasOwn(obj,key)?obj[key]:null;
 
@@ -77,9 +75,46 @@ function progressId(pick,matching,stats){
   }
   return best?.id??pick.id;
 }
+// A correction normally keeps the same ID. When conflicting copies coexist,
+// match the original history by answer, never by the order of the files.
+function sourceHistory(byKey,sessions){
+  const first=new Map(),disputed=new Set(),prior=new Map(),queued=new Set();
+  for(const rows of byKey.values())for(const e of rows){
+    if(first.has(e.id)&&first.get(e.id)!==e.answer)disputed.add(e.id);
+    first.set(e.id,e.answer);
+    e.order=answerOrder(e.q);
+    e.variant='answer:'+JSON.stringify([e.id,e.order]);
+  }
+  // Older records lack answerOrder. Use snapshots only if they agree.
+  function witness(id,q){
+    if(!disputed.has(id)||!Array.isArray(q?.options)||!Array.isArray(q.correct)||
+       !q.options.every(s=>typeof s==='string')||!q.correct.every(i=>Number.isInteger(i)&&i>=0&&i<q.options.length))return;
+    const order=answerOrder(q);
+    prior.set(id,!prior.has(id)||prior.get(id)===order?order:null);
+  }
+  for(const run of Object.values(sessions||{})){
+    if(!Array.isArray(run?.round?.queue))continue;
+    for(const id of run.round.queue)if(typeof id==='string'&&id.startsWith('answer:'))queued.add(id);
+    if(!disputed.size)continue;
+    for(const page of Array.isArray(run.pages)?run.pages:[])witness(page?.q?.id,page?.q);
+    if(disputed.has(run.round.current)&&run.view&&(run.selected?.length||run.unknown||run.result)){
+      try{
+        const [options,correct]=JSON.parse(run.view);
+        witness(run.round.current,{options,correct});
+      }catch{/* An invalid view cannot identify a source. */}
+    }
+  }
+  return (e,stats)=>{
+    if(queued.has(e.variant)||read(stats,e.variant))return {...e,id:e.variant};
+    if(!disputed.has(e.id))return e;
+    const original=read(stats,e.id)?.answerOrder??prior.get(e.id);
+    return original===e.order?e:{...e,id:e.variant};
+  };
+}
+
 // Index once per library refresh. Options are matched by content, so reordering
 // a list cannot turn "B" in one note and "A" in another into a false conflict.
-function catalog(banks){
+function catalog(banks,sessions){
   const byId=new Map(),byKey=new Map(),owners=new Map();
   for(const bank of banks){
     const list=[];
@@ -100,6 +135,7 @@ function catalog(banks){
     e.id=first.key===e.key&&first.literal===e.literal?e.q.id:
       'distinct:'+JSON.stringify([e.bank.id,e.q.id,originalKey(e.q)]);
   }
+  const bind=sourceHistory(byKey,sessions);
   function join(ids,stats={},decisions=new Map()){
     const members=unique(ids).map(id=>byId.get(id)).filter(Boolean);
     const rows=new Map(),duplicates=new Set();
@@ -107,7 +143,7 @@ function catalog(banks){
       let row=rows.get(source.key);
       if(!row){row={key:source.key,sources:[]};rows.set(row.key,row)}
       else duplicates.add(row.key);
-      row.sources.push(source);
+      row.sources.push(bind(source,stats));
     }
     const questions=[],conflicts=[],wrong=[];
     // Runtime only. These maps are never serialized with practice data.
@@ -124,7 +160,7 @@ function catalog(banks){
       let matching=byKey.get(row.key);
       if(matching.length>1){
         const literals=new Set(row.sources.filter(s=>s.answer===pick.answer).map(s=>s.literal));
-        matching=matching.filter(s=>s.answer===pick.answer&&literals.has(s.literal));
+        matching=matching.filter(s=>s.answer===pick.answer&&literals.has(s.literal)).map(e=>bind(e,stats));
       }
       const id=progressId(pick,matching,stats);
       if(matching.length>1){
@@ -138,7 +174,7 @@ function catalog(banks){
       if(!conflict&&answers.size>1){
         for(const a of row.sources)if(a.answer!==pick.answer&&a.id!==id&&!aliases.has(a.id))excluded.add(a.id);
       }
-      const state=read(stats,id);
+      const state=conflict?undefined:read(stats,id);
       row.question=pick.q.id===id?pick.q:{...pick.q,id};
       row.active=active(state);
       if(state?.attempts>0)done++;

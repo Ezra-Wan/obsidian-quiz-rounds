@@ -68,3 +68,61 @@ test('两个不同问题沿用同一个手填题号时，组合练习的历史�
   assert.equal(set.total,2);assert.equal(set.done,1);
   assert.notEqual(set.questions[0].id,set.questions[1].id);
 });
+
+test('同题同 ID 但答案相反时，各自练习与选来源都只用对应历史',()=>{
+  const {practice}=require('../src/session');
+  const a=bank('a',prompt('shared',[0])),b=bank('b',prompt('shared',[1]));
+  const old=practice([catalog([a]).join(['a'])]);
+  old.choose(1);old.confirm();
+  for(const legacy of [false,true]){
+    const state=structuredClone(old.state);
+    if(legacy)delete state.stats.shared.answerOrder;
+    const original=structuredClone(state.stats.shared);
+    const db=catalog([b,a],state.sessions);
+    const preview=db.join(['a','b'],state.stats);
+    const conflict=preview.conflicts[0];
+    assert.equal(preview.done,0);assert.equal(preview.wrong.length,0);
+    assert.equal(db.join(['b'],state.stats).done,0);
+    assert.equal(db.join(['a'],state.stats).wrong.length,1);
+    const chosen=db.join(['b','a'],state.stats,new Map([[conflict.key,conflict.sources[1].token]]));
+    assert.equal(chosen.done,0);
+    assert.equal(chosen.wrong.length,0);
+    const session=practice([chosen],state);
+    session.choose(1);session.confirm();
+    assert.equal(session.run.result,'correct');
+    assert.deepEqual(state.stats.shared,original);
+    const restored=catalog([a,b],state.sessions);
+    assert.equal(restored.join(['a'],state.stats).wrong.length,1);
+    assert.equal(restored.join(['b'],state.stats).wrong.length,0);
+    assert.equal(restored.join(['b'],state.stats).done,1);
+    assert.equal(catalog([b]).join(['b'],state.stats).done,1);
+    assert.deepEqual(state.stats.shared,original);
+  }
+});
+
+test('旧答题记录缺少来源证据时不猜归属，选项换序保持冲突处理后的草稿',()=>{
+  const {practice}=require('../src/session');
+  const a=bank('a',prompt('ambiguous',[0])),b=bank('b',prompt('ambiguous',[1]));
+  const history={ambiguous:{attempts:19,errors:4,streak:0}};
+  const prior=structuredClone(history);
+  const db=catalog([a,b]);
+  for(const id of ['a','b'])assert.equal(db.join([id],history).done,0);
+  const first=practice([db.join(['a'],history)],{version:1,stats:history,sessions:{}});
+  first.choose(0);
+  const single=catalog([a],first.state.sessions).join(['a'],history);
+  assert.equal(single.questions[0].id,first.current().id);
+  const resume=practice([single],structuredClone(first.state));
+  assert.deepEqual(resume.run.selected,[0]);
+  assert.deepEqual(history,prior);
+});
+
+test('代码选项只差缩进，改变组库顺序后仍按原文换位恢复草稿',()=>{
+  const {parseMarkdown}=require('../src/markdown'),{practice}=require('../src/session');
+  const code=n=>'~~~\nif x:\n'+' '.repeat(n)+'run()\n~~~';
+  const source=swapped=>parseMarkdown(['<!-- quiz -->','Q：缩进','A.',code(swapped?4:2),'B.',code(swapped?2:4),'答案：'+(swapped?'B':'A'),'<!-- /quiz -->'].join('\n')).questions[0];
+  const db=catalog([bank('a',source(false)),bank('b',source(true))]);
+  const p=practice([db.join(['a','b'])]);
+  p.choose(0);const resume=practice([db.join(['b','a'])],structuredClone(p.state));
+  assert.deepEqual(resume.run.selected,[1]);
+  assert.equal(resume.confirm(),true);assert.equal(resume.run.result,'correct');
+});

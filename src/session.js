@@ -3,6 +3,7 @@ const {createRound, advance, toggle, isCorrect, active, record} = require('./eng
 
 const {observe}=require('./latency');
 const {resumeMerged}=require('./round-merge');
+const {answerOrder}=require('./question-text');
 const layouts = {
   '1234': '1234567890',
   QWER: 'QWERTYUIOP',
@@ -158,7 +159,8 @@ function practice(banks, data) {
     const timing=observe(state.models,q,elapsedMs,run.result);
     const previous=state.stats[q.id];
     const slow=timing.learned ? timing.slow : !!previous?.slow && run.result==='correct';
-    record(state.stats,q.id,run.result,{slow,nowMs:Date.now()});
+    const entry=record(state.stats,q.id,run.result,{slow,nowMs:Date.now()});
+    entry.answerOrder=answerOrder(q);
     remember(q);
     run.seen++;
     if(run.result==='correct') run.correct++;

@@ -268,3 +268,11 @@ test('一题被分隔线切开只算漏了一题，多个片段和相邻题分�
   assert.equal(y.dividerIssue,undefined);
   assert.deepEqual(y.questions.map(q=>q.stem),['保留']);
 });
+
+test('背诵备注里的示例、横线和 quiz 标记不参与选择题识别',()=>{
+  const remark=['> [!note]- 背诵备注','> <!-- quiz -->','> Q：示例','> A. 对','> B. 错','> 答案：A','> ---'].join('\n');
+  for(const input of [item('保留'),block(item('保留'))]){
+    assert.deepEqual(select([remark,'',input].join('\n')),['保留']);
+  }
+  assert.deepEqual(select('> [!note] 其他材料\n> 原题\n> A. 甲\n> B. 乙\n> 答案：A'),['原题']);
+});

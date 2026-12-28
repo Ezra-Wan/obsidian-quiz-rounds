@@ -58,6 +58,11 @@ function quizRegions(lines,raw) {
       if(line.includes(comment)&&!quizTag.test(line))comment='';
       lines[i]=null;continue;
     }
+    // A Recall note is quoted Markdown. Even copied quiz markers belong to the note.
+    if(/^ {0,3}>[ \t]?\[!note\][-+]?[ \t]+(?:背诵备注|Recall notes?)[ \t]*$/i.test(raw[i])){
+      while(i<raw.length&&/^ {0,3}>/.test(raw[i]))lines[i++]=null;
+      i--;continue;
+    }
     const code=codeFence.exec(line);
     if(code){opening=i;fence=code[1];lines[i]=null;continue}
     const tag=quizTag.exec(line);

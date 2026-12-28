@@ -134,6 +134,7 @@ module.exports=class PracticePlugin extends Plugin {
         content.focus({preventScroll:true});
         return;
       }
+      this.study?.returnToNote?.();
       this.dialog=new PracticeModal(this,request);
       this.dialog.open();
     };

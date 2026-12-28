@@ -465,6 +465,7 @@ function studyView(plugin,start,cfg){
   }
   return {
     update,render,resolve,currentRequest,hints,launch,chooseScope,toggle,config:cfg,
+    returnToNote:()=>area.returnToNote(),
     get visible(){return visible},
     dispose(){closeEditors();area.dispose();answers.clear();banks=[]}
   };

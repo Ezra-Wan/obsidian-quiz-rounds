@@ -5,6 +5,7 @@ const {createTimer}=require('./latency');
 function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hints){
   let clearExplanation;
   const doc=root.ownerDocument;
+  const touch=doc.body?.classList?.contains?.("is-mobile");
   const app=practice(banks,data);
   const {state}=app;
   const timer=createTimer();
@@ -226,7 +227,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     shortcut.title='键位设置';
     const icon=el(shortcut,'span','yp-key-icon');
     for(let i=0;i<7;i++)el(icon,'i','');
-    el(shortcut,'span','',state.layout);
+    if(!touch)el(shortcut,'span','',state.layout);
     if(panel){
       const row=el(root,'div','yp-panel');
       const group=el(row,'div','yp-presets');
@@ -301,7 +302,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         const forget=button(foot,'yp-forget',null,()=>choose(-1));
         forget.disabled=browsing;
         forget.setAttribute('aria-pressed',String(unknown));
-        el(forget,'kbd','yp-key',skipKey);
+        if(!touch)el(forget,'kbd','yp-key',skipKey);
         el(forget,'span','','不知道');
       }else{
         const msg=el(foot,'div','yp-result '+(result==='correct'?'is-good':result==='wrong'?'is-wrong':''));
@@ -316,7 +317,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
       if(!past){
         const go=button(foot,'yp-action',null,submit);
         el(go,'span','',result?(last?'完成':'下一题'):'确认答案');
-        if(!browsing)el(go,'kbd','yp-space','空格');
+        if(!touch&&!browsing)el(go,'kbd','yp-space','空格');
         go.disabled=browsing||(!result&&!selected.length&&!unknown);
       }
       if(result&&q.explanation?.trim()){
@@ -329,7 +330,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         if(renderExplanation)clearExplanation=renderExplanation(note,q);
       }
       if(mode==='wrong'&&!browsing)hint(body,'retire','多次答对后，题目会自动移出错题本。');
-      else if(hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　松开空格确认　← → 翻题');
+      else if(!touch&&hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　松开空格确认　← → 翻题');
     }
     for(const item of old.values())item.dispose();
     if(skipped)hint(body,'skipped','已跳过 '+skipped+' 项无法识别或重复的内容。');

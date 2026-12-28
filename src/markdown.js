@@ -93,7 +93,7 @@ function quizRegions(lines,raw) {
 
 // Read a complete display formula before looking for more option labels.
 // A broken equation cannot absorb a later question or cross a quiz boundary.
-const oddMath=line=>line.includes('$$')&&(line.match(/(?<!\\)\$\$/g)||[]).length%2===1;
+const oddMath=line=>line.includes('$$')&&(line.replace(/\\\$/g,'  ').match(/\$\$/g)||[]).length%2===1;
 function endMath(lines,n,end){
   if(!oddMath(lines[n]))return n;
   for(let i=n+1;i<end;i++){
@@ -296,7 +296,7 @@ function parseMarkdown(text, path='',inspection=null) {
         if(optionLines)optionLines.push(sourceLine);
         if(inspection?.inline){
           const plain=mediaParts(value).filter(p=>p.type==='text').map(p=>p.raw).join(' ').normalize('NFKC');
-          if(/(?:^|[\s，；;、。]|(?<=[\u3400-\u9fff]))[B-Z][.、)]\s*\S/u.test(plain))inspection.inline.push(sourceLine);
+          if(/(?:^|[\s，；;、。\u3400-\u9fff])[B-Z][.、)]\s*\S/u.test(plain))inspection.inline.push(sourceLine);
         }
         if (options.has(key)) invalid=true;
         options.set(key,value);

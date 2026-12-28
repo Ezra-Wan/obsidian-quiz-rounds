@@ -139,3 +139,11 @@ test('块公式自带分行，前后不多出空白行，行内公式旁仍照�
   assert.equal(mediaParts(original).map(p=>p.raw).join(''),original);
   job.dispose();
 });
+
+test('转义符和无效公式后紧接的图片和公式仍可解析，顺序和原文保持不变',()=>{
+  const text='\\![[不显示.png]]![[图.png]]$x$ + $$y$$ ![行内](p.png)；$z $，再试 $a+b$';
+  const parts=mediaParts(text);
+  assert.equal(parts.map(p=>p.raw).join(''),text);
+  assert.deepEqual(parts.filter(p=>p.type==='math').map(p=>p.tex),['x','y','a+b']);
+  assert.deepEqual(parts.filter(p=>p.type==='image').map(p=>p.link),['图.png','p.png']);
+});

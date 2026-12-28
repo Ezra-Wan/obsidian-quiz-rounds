@@ -5,5 +5,5 @@
   "minAppVersion": "1.7.2",
   "description": "分组练习单选题和多选题，自动穿插错题。",
   "author": "Ezra-Wan",
-  "isDesktopOnly": true
+  "isDesktopOnly": false
 }

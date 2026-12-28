@@ -1638,3 +1638,76 @@ test('改名后按住编辑按钮时，刷新要等这次点击完成',async()=>
  assert.notEqual(row,rowsOf(lab)[0]);
  p.groupDialog.close();p.onunload();
 });
+
+test('平板 Learn 忽略桌面浮窗位置，开始练习只收起当前未固定的 Learn 侧栏',async()=>{
+  const lab=studyWorkspace();
+  lab.app.isMobile=true;
+  lab.settings.set('study-view:position:v2',{side:'window'});
+  const w=lab.w,drawer=w.leftSplit,left=w.getLeftLeaf,opened=[];
+  let collapses=0;
+  w.openPopoutLeaf=()=>{throw Error('mobile popout')};
+  w.getLeftLeaf=split=>{opened.push(split);return left()};
+  drawer.collapse=()=>{collapses++;drawer.collapsed=true};
+  drawer.collapsed=false;
+  const p=await lab.start();
+  try{
+    assert.deepEqual(opened,[false]);
+    assert.equal(lab.panes.length,1);
+    assert.equal(lab.panes[0].getRoot(),drawer);
+    assert.ok(lab.find('sv-import'));
+    assert.ok(!lab.find('sv-move'));
+    assert.equal(lab.settings.get('study-view:position:v2').side,'window');
+    drawer.activeTabContentEl={contains:()=>false};
+    p.study.returnToNote();
+    assert.equal(collapses,0);
+    drawer.activeTabContentEl={contains:el=>el===lab.root()};
+    drawer.isPinned=true;
+    p.study.returnToNote();
+    assert.equal(collapses,0);
+    drawer.isPinned=false;
+    p.study.returnToNote();
+    p.study.returnToNote();
+    assert.equal(collapses,1);
+    assert.equal(p.study.visible,true);
+    assert.ok(lab.root());
+  }finally{p.onunload()}
+});
+
+test('拨片短滑按方向切换，纵向滚动、取消和原地回滑都不切换',async()=>{
+  const lab=studyWorkspace();
+  lab.app.isMobile=true;
+  const p=await lab.start();
+  try{
+    const rail=lab.find('sv-mode'),options=rail.children.filter(n=>n.tag==='button');
+    rail.getBoundingClientRect=()=>({left:0,width:92,top:0,bottom:44});
+    const active=()=>options.findIndex(b=>b.getAttribute('aria-checked')==='true');
+    function gesture(start,path,{type='touch',cancel=false}={}){
+      const data={target:options[start],clientX:start?68:24,clientY:22,pointerId:4,pointerType:type,button:0};
+      rail.onpointerdown(data);
+      let last;
+      for(const [dx,dy] of path){
+        last={...data,clientX:data.clientX+dx,clientY:data.clientY+dy};
+        rail.onpointermove(last);
+      }
+      if(cancel)rail.onpointercancel(last);else rail.onpointerup(last);
+      options[start].onclick({detail:1,stopPropagation(){},preventDefault(){}});
+    }
+    assert.equal(active(),0);
+    gesture(0,[[12,1]]);
+    assert.equal(active(),1);
+    gesture(0,[[0,14],[34,18]]);
+    assert.equal(active(),1);
+    gesture(1,[[-35,1]],{cancel:true});
+    assert.equal(active(),1);
+    gesture(0,[[21,1],[0,1]]);
+    assert.equal(active(),1);
+    gesture(1,[[-11,0]],{type:'pen'});
+    assert.equal(active(),0);
+    gesture(0,[[13,0]],{type:'mouse'});
+    assert.equal(active(),0);
+    gesture(0,[[47,0]],{type:'mouse'});
+    assert.equal(active(),1);
+    gesture(0,[[2,1]]);
+    assert.equal(active(),0);
+  }finally{p.onunload()}
+});

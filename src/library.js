@@ -11,7 +11,8 @@ function eligible(path) {
 // Catalog is a disposable, local index of explicitly designated files. Learning
 // records stay in data.json, independently of the order of files and questions.
 function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
-  let index = null;
+  let index=null,dirty=false;
+  const moves=[];
   const version=1;
   let pending=Promise.resolve();
   async function readIndex() {
@@ -19,20 +20,39 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
     try {
       const disk=await storage?.load();
       const isBank=e=>allowed(e?.path) && /\.md$/i.test(e.path) && typeof e.id==='string';
-      if(disk?.version===version && Array.isArray(disk.entries) &&
-         disk.entries.every(e=>isBank(e)&&Array.isArray(e.questions)) &&
-         (!disk.inactive || (Array.isArray(disk.inactive)&&disk.inactive.every(isBank)))) index=disk;
-    } catch {onWarning('题库索引无法读取，将从 Markdown 重新建立。')}
-    index ||= {version, entries:[]};
+      if(disk==null){index={version,entries:[]};return}
+      if(disk.version!==version||!Array.isArray(disk.entries)||
+         !disk.entries.every(e=>isBank(e)&&Array.isArray(e.questions))||
+         (disk.inactive!=null&&(!Array.isArray(disk.inactive)||!disk.inactive.every(isBank))))return;
+      index=disk;
+    }catch{/* A busy or newer index may hold the only link to a renamed bank. Retry on the next scan. */}
+  }
+  function rename(before,after){
+    if(before&&after&&before!==after)moves.push({before,after});
+  }
+  function movedEntries(){
+    const previous=new Map([...index.entries,...(index.inactive||[])].map(e=>[e.path,e]));
+    // A vault rename is stronger evidence than a shared question. Keep the
+    // stored path immutable until the replacement index has been prepared.
+    for(const {before,after} of moves.splice(0)){
+      for(const [old,entry] of [...previous]){
+        if(old!==before&&!old.startsWith(before+'/'))continue;
+        previous.delete(old);
+        const path=after+old.slice(before.length);
+        if(allowed(path)&&/\.md$/i.test(path))previous.set(path,{...entry,path});
+      }
+    }
+    return previous;
   }
   async function refresh() {
     await readIndex();
-    const byPath=new Map([...index.entries,...(index.inactive||[])].map(e=>[e.path,e]));
+    if(!index)return {banks:[],skipped:0,markerWarning:'题库索引暂时无法读取，原文件已保留。请稍后重试。'};
+    const byPath=movedEntries();
     const files=[],inactive=[],here=new Set();
     for(const file of vault.getMarkdownFiles()){
       const path=file.path,prev=byPath.get(path);
       if(prev)here.add(path);
-      if(includesPath(path,rules))files.push(file);
+      if(includesPath(path,rules))files.push({path,file});
       // Preserve the original bank ID across opt-out and restart, even when
       // renamed earlier. Do not read or cache out-of-scope question text.
       else if(prev)inactive.push({path,id:prev.id});
@@ -41,19 +61,25 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
     const used=new Set([...here].map(path=>byPath.get(path).id));
     const oldOwner=new Map();
     const priorIds=new Set([...byPath.values()].map(e=>e.id));
-    for(const entry of index.entries) if(!here.has(entry.path)){
-      for(const q of entry.questions) if(q?.id)oldOwner.set(q.id,entry.id);
+    for(const entry of byPath.values())if(!here.has(entry.path)){
+      for(const q of entry.questions||[])if(q?.id){
+        // If two missing banks owned a copy, this question cannot prove a rename.
+        const owner=oldOwner.get(q.id);
+        oldOwner.set(q.id,owner===undefined||owner===entry.id?entry.id:null);
+      }
     }
     const entries=[];
     let skipped=0,markerWarning;
-    for (const file of files) {
-      const path=file.path, prev=byPath.get(path);
+    for (const {file,path} of files) {
+      const prev=byPath.get(path);
       let parsed;
       try{
         // Always compare to the actual source, even if a sync client preserved mtime.
         parsed=parseMarkdown(await vault.cachedRead(file),path);
       }catch{
-        // Do not silently quiz a stale answer. Keep a failed read retryable.
+        // Do not silently quiz a stale answer or drop the bank's identity.
+        if(prev)inactive.push({path,id:prev.id});
+        markerWarning??=path+' 暂时无法读取，已跳过这份题库。';
         skipped++;continue;
       }
       skipped+=parsed.skipped;
@@ -95,9 +121,10 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
     }
     const next={version,entries};
     if(inactive.length)next.inactive=inactive.sort((a,b)=>a.path.localeCompare(b.path));
-    if (JSON.stringify(index)!==JSON.stringify(next)){
-      try{await storage?.save(next);index=next}
-      catch{onWarning('题库索引暂时无法保存，仍可从 Markdown 读取。')}
+    if(dirty||JSON.stringify(index)!==JSON.stringify(next)){
+      index=next;
+      try{await storage?.save(next);dirty=false}
+      catch{dirty=true;onWarning('题库索引暂时无法保存，仍可从 Markdown 读取。')}
     }
     return {banks:entries,skipped,...(markerWarning?{markerWarning}:{})};
   }
@@ -110,6 +137,6 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
     const [plain,legacy]=await Promise.all([sync(),readBanks(vault)]);
     return {...plain,banks:[...plain.banks,...legacy.banks],skipped:plain.skipped+legacy.skipped};
   }
-  return {sync,all};
+  return {sync,all,rename};
 }
 module.exports={eligible,makeLibrary};

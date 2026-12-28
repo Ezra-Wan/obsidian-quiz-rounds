@@ -136,7 +136,10 @@ module.exports=class PracticePlugin extends Plugin {
           if(this.disposed||!file)return;
           const previous=event==='rename'&&typeof old==='string'?old:'';
           const before=previous&&this.inScope(previous);
-          if(previous)this.renameScope(previous,file.path);
+          if(previous){
+            this.library.rename(previous,file.path);
+            this.renameScope(previous,file.path);
+          }
           if(file.children!==undefined||before||this.inScope(file.path)||/^易记题库\/题目\//.test(file.path)||/^易记题库\/题目\//.test(previous))this.schedule();
         }));
       }

@@ -76,3 +76,59 @@ test('正确慢答只成为候选，后台或无效用时不会触发错题或�
   app.confirm();app.choose(1);app.confirm(12000);
   assert.equal(app.wrong,1);assert.equal(app.state.models['single-short'].count,9);
 });
+
+test('改名后的笔记暂时读不到时暂停练习，重开后恢复原题库、草稿和分组编号',async()=>{
+  const f=fixture(),lib=makeLibrary(f.vault,f.io);
+  const [previous]=(await lib.all()).banks,app=practice([previous]);
+  app.choose(1);
+  f.notes.clear();f.notes.set('题库/新名.md',raw);
+  const renamed=(await lib.sync()).banks[0];
+  assert.equal(renamed.id,previous.id);
+  const cached=f.vault.cachedRead;
+  f.vault.cachedRead=async()=>{throw Error('busy')};
+  const pending=await lib.sync();
+  assert.deepEqual(pending.banks,[]);
+  assert.match(pending.markerWarning,/新名\.md.*暂时/);
+  assert.deepEqual(f.writes.at(-1).inactive,[{path:'题库/新名.md',id:previous.id}]);
+  assert.ok(!JSON.stringify(f.writes.at(-1)).includes('水星'));
+  f.vault.cachedRead=cached;
+  const restored=await makeLibrary(f.vault,f.io).all();
+  assert.equal(restored.markerWarning,undefined);
+  assert.equal(restored.banks[0].id,previous.id);
+  assert.deepEqual(practice(restored.banks,structuredClone(app.state)).run.selected,[1]);
+});
+
+test('同样的题库一起移动，题文同时变化也按文件改名事件恢复原来的归属',async()=>{
+  const f=fixture();
+  f.notes.set('题库/相同.md',raw);
+  const lib=makeLibrary(f.vault,f.io);
+  const original=(await lib.sync()).banks;
+  for(const b of original){
+    f.notes.delete(b.path);
+    f.notes.set(b.path.replace('题库/','题库/课程/'),raw.replace('行星','天空'));
+  }
+  lib.rename('题库','题库/课程');
+  const moved=(await lib.sync()).banks;
+  for(const b of original)assert.equal(moved.find(c=>c.name===b.name).id,b.id);
+  f.notes.clear();f.notes.set('题库/不明.md',raw.replace('行星','天空'));
+  const unknown=(await lib.sync()).banks[0];
+  assert.ok(!moved.some(b=>b.id===unknown.id));
+});
+
+test('无法读取既有索引时不拿空索引覆盖，重试后找回原编号',async()=>{
+  const f=fixture(),lib=makeLibrary(f.vault,f.io);
+  const initial=(await lib.sync()).banks[0];
+  f.notes.clear();f.notes.set('题库/新名.md',raw);
+  await lib.sync();
+  const writes=f.writes.length;
+  const load=f.io.load;
+  const restart=makeLibrary(f.vault,f.io);
+  for(const broken of [async()=>{throw Error('unavailable')},async()=>({version:7,entries:[]})]){
+    f.io.load=broken;
+    const failed=await restart.sync();
+    assert.deepEqual(failed.banks,[]);assert.match(failed.markerWarning,/索引/);
+    assert.equal(f.writes.length,writes);
+  }
+  f.io.load=load;
+  assert.equal((await restart.sync()).banks[0].id,initial.id);
+});

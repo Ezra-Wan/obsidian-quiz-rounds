@@ -381,6 +381,7 @@ function studySurface(plugin,api,primary){
     if(file)rows.push(text(`告诉我把新文件放在库内 ${file}，如有重名先换名。`,`Suggest saving the new file as ${file} in the vault. Use a fresh name on conflict.`));
     else rows.push(text('请我选一个没有被排除的新文件名和位置。','Ask me for an eligible new file name and location.'));
     if(quiz&&!file)rows.push(text('提醒我右键新笔记检查「加入学习范围」。','Remind me to check the new note’s study scope from its context menu.'));
+    if(quiz)rows.push(text('提醒我在 Learn 的选择题组中勾选新笔记。','Remind me to select the new note in a quiz group in Learn.'));
     if(recall?.marker&&(!file||!recall.grouped(file)))rows.push(text('提醒我把新笔记加入背诵组。','Remind me to add the note to a recall group.'));
     return rows.join('\n\n');
   }
@@ -1190,7 +1191,8 @@ function studyTools(root,icons){
     const line=el(summary,'sv-bank-line');
     if(action){
       const pick=button(line,'sv-bank-pick',name,action);
-      pick.title=tip||name;icon(pick,'chevron-down');
+      pick.title=tip||name;
+      if(!details?.group)icon(pick,'chevron-down');
     }else el(line,'sv-bank-static',name,'strong');
     const count=el(line,'sv-count',done+' / '+total,details?'button':'span');
     if(details){

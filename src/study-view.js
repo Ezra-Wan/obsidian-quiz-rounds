@@ -1,21 +1,18 @@
 'use strict';
 const api=require('obsidian');
 const {joinStudyArea,studyTools}=require('./study-area');
-const {catalog,selection,groupsFor,checked,unique,signature,nextGroupName,regroup}=require('./collections');
+const {catalog,unique,groupsFor}=require('./collections');
+const {studyGroupEditor,studyGroupHead,studyGroupRow,studyListScroll}=require('./group-controls');
 const {inspectQuizNote}=require('./quiz-check');
 const {allowed}=require('./scope');
 const {modes,layouts}=require('./session');
-const rangeTitle='选择出题范围',newGroupTitle='新建快捷编组';
 const visibleKey='study-view:visible:v1';
 
 function studyView(plugin,start,cfg){
   const {app}=plugin,w=app.workspace;
-  let area,frame,root,ui,navigate,preferencesEl,tipsEl,preferenceText=zh=>zh;
-  let visible=true,page='home',allWrong=false,wrongFrom='home',previous;
-  let editing,pendingDelete,preview=false,lastPath,ready=false,displayed=false;
-  let banks=[],db=catalog([]),stats={},progress=null,groups=[],single=cfg.single;
-  let openGroups=new Set(),openWrong=new Set(),dataWarning='',saveWarning=false;
-  let draftPicks=cfg.picks;
+  let area,frame,root,ui,preferencesEl,tipsEl,preferenceText=zh=>zh;
+  let visible=true,page='home',wrongOnly=false,previous,ready=false,detail=null;
+  let banks=[],db=catalog([]),stats={},progress=null,groups=[],dataWarning='',saveWarning=false;
   const nameCounts=new Map(),paths=new Map();
   const answers=new Map(),known=new Set(cfg.tips);
   function on(event,fn){if(w?.on)plugin.registerEvent(w.on(event,fn))}
@@ -28,7 +25,7 @@ function studyView(plugin,start,cfg){
   function setVisible(v){
     if(plugin.disposed||typeof v!=='boolean'||visible===v)return;
     visible=v;
-    if(!visible){plugin.dialog?.close();displayed=false}
+    if(!visible){closeEditors();plugin.dialog?.close()}
     area?.sync();
   }
   function toggle(){
@@ -48,7 +45,7 @@ function studyView(plugin,start,cfg){
     plugin.groupWrites=plugin.groupWrites.then(()=>plugin.groupsFile?.save(snapshot))
       .then(()=>{if(saveWarning){saveWarning=false;render()}})
       .catch(()=>{
-        if(!saveWarning&&!plugin.disposed)new api.Notice('快捷编组暂时无法保存，请检查存储空间。');
+        if(!saveWarning&&!plugin.disposed)new api.Notice('选择题组暂时无法保存，请检查存储空间。');
         saveWarning=true;
       });
   }
@@ -62,28 +59,27 @@ function studyView(plugin,start,cfg){
     mode:mode=>{if(['order','mix','random'].includes(mode)){cfg.mode=mode;persist()}}
   };
   const byId=id=>db.byId.get(id)?.bank;
-  const chosen=()=>selection(groups,draftPicks);
-  const bankIds=list=>unique(list.flatMap(g=>g.ids));
-  const activeIds=()=>cfg.combined||page==='groups'||preview?bankIds(chosen()):single&&byId(single)?[single]:[];
+  const namedGroup=()=>groups.find(g=>g.id===cfg.scopeGroup)||groups[0];
+  const activeIds=()=>namedGroup()?.ids||[];
   const summary=ids=>db.join(ids,stats,answers);
   const label=b=>b.path&&nameCounts.get(b.name)>1?b.path.replace(/\.md$/i,''):b.name;
-  const current=()=>paths.get(lastPath);
   function follow(file){
-    const path=file?.path;
-    if(!path||!path.endsWith('.md'))return;
-    lastPath=path;
-    const match=current();
-    if(match&&cfg.follow&&!cfg.combined&&single!==match.id){
-      single=cfg.single=match.id;
-      if(!plugin.groupsLocked)persist();
-    }
+    if(!cfg.follow||!file?.path||detail||editor||plugin.dialog)return;
+    const id=paths.get(file.path)?.id;
+    if(!id)return;
+    const matches=groups.filter(group=>group.ids.includes(id));
+    if(matches.length!==1)return;
+    const group=matches[0];
+    if(group.id!==cfg.scopeGroup){cfg.scopeGroup=group.id;answers.clear()}
+    revealGroup=group.id;
   }
+  const refreshGroups=()=>groups=groupsFor(cfg,banks).filter(group=>group.id!=='ungrouped');
   let warningSource,hiddenWarning;
   function update(list,data,warning='',source){
     if(plugin.disposed)return;
     if(data){progress=data;stats=data.stats||{}}
     if(list){
-      const initial=!ready,before=current()?.id;
+      const initial=!ready;
       ready=true;banks=list.filter(b=>!b.path||plugin.inScope(b.path));db=catalog(banks,progress?.sessions);
       nameCounts.clear();paths.clear();
       for(const b of banks){
@@ -92,67 +88,44 @@ function studyView(plugin,start,cfg){
       }
       if(dataWarning!==warning)hiddenWarning=null;
       warningSource=source;
-      groups=groupsFor(cfg,banks);dataWarning=warning;
-      lastPath=lastPath||w?.getActiveFile?.()?.path;
-      if(cfg.follow&&!cfg.combined&&(initial||!before))single=current()?.id||single;
-      if(!byId(single))single=[cfg.single,progress?.bank,banks[0]?.id].find(id=>byId(id));
+      refreshGroups();dataWarning=warning;
+      if(initial)follow(w?.getActiveFile?.());
     }
-    if(page!=='edit')render();
+    render();
     area?.changed?.();
   }
-  function selectBank(id){
-    cfg.single=single=id||null;cfg.combined=false;preview=false;answers.clear();
-    persist();go('home');
+  function switchGroup(group){
+    if(cfg.scopeGroup===group.id)return;
+    cfg.scopeGroup=group.id;
+    answers.clear();persist();
   }
   function back(){
     if(page==='resolve'){const target=previous?.from||'home';previous=null;go(target)}
-    else if(page==='edit'){editing=null;go('groups')}
-    else if(page==='wrong')go(wrongFrom);
-    else {preview=false;go('home')}
+    else go('home');
   }
   function go(next){
-    if(next!==page)displayed=false;
-    pendingDelete=null;page=next;render(true);
+    page=next;
+    if(page==='home'&&detail){detail.close();return}
+    render(true);
   }
-  function openGroupsPage(){
-    preview=!cfg.combined;
-    draftPicks=cfg.picks;
-    if(preview&&!bankIds(chosen()).length&&single){
-      const group=groups.find(g=>g.ids.includes(single));
-      if(group)draftPicks=checked(cfg.picks,group,single,true);
-    }
-    openGroups=new Set([(chosen()[0]||groups[0])?.id]);
-    go('groups');
-  }
-  function selectGroup(group,id,value){
-    pendingDelete=null;
-    cfg.picks=draftPicks=checked(draftPicks,group,id,value);
-    answers.clear();cfg.combined=true;preview=false;
-    persist();render();
-  }
-  function enterWrong(){
-    wrongFrom=page;allWrong=false;
-    openWrong=new Set([(chosen()[0]||groups[0])?.id]);go('wrong');
-  }
-  function practice(ids,mode=cfg.mode,focus=null){
+  function practice(ids,mode=wrongOnly?'wrong':cfg.mode,focus=null){
     if(plugin.disposed||!visible||!ids.length)return;
     const set=summary(ids);
     if(set.missing){new api.Notice('题库已变化，请重新选择。');return}
     if(set.conflicts.length){previous={from:page,ids,mode,focus};go('resolve');return}
-    if(page==='groups'&&preview){
-      cfg.picks=draftPicks;cfg.combined=true;preview=false;persist();
-    }
-    start({ids,mode,focus,answers:new Map(answers)});
+    if(mode==='wrong'&&!set.wrong.length){render();return}
+    if(detail)detail.close();
+    start({ids,mode,focus,name:namedGroup()?.name,answers:new Map(answers)});
   }
   function currentRequest(){
-    return {ids:activeIds(),mode:cfg.mode,answers:new Map(answers)};
+    return {ids:activeIds(),mode:wrongOnly?'wrong':cfg.mode,name:namedGroup()?.name,answers:new Map(answers)};
   }
   function resolve(request,list,store){
     const set=catalog(list,store?.sessions).join(request.ids,store?.stats||{},request.answers);
     if(set.missing)throw Error('部分题库已变更，请重新选择。');
     if(set.conflicts.length)throw Error('题库存在新的答案冲突，请回到 Learn 选择来源。');
     let {questions,id,name}=set;
-    if(request.ids.length>1&&request.ids.every(key=>byId(key)))name=rangeName(request.ids);
+    if(request.name)name=request.name;
     if(request.focus){
       questions=set.wrong.filter(q=>q.id===request.focus);
       if(!questions.length)throw Error('这道题已经移出错题本。');
@@ -161,31 +134,10 @@ function studyView(plugin,start,cfg){
     return {id,name,questions,merge:set.merge};
   }
   function hint(parent,id,text){
-    if(known.has(id)&&!(id==='dedupe'&&displayed))return;
-    if(id==='dedupe'&&!displayed){displayed=true;dismiss(id)}
+    if(known.has(id))return;
     const row=ui.el(parent,'sv-hint');
     ui.el(row,'sv-grow',text,'span');
-    ui.symbol(row,'x','关闭提示',()=>{if(id==='dedupe')displayed=false;dismiss(id);row.remove()});
-  }
-  function duplicates(parent,sourceList,wrongOnly=false){
-    if(known.has('dedupe')&&!displayed)return;
-    const seen=new Set(),repeated=new Set();
-    for(const id of sourceList){
-      const entries=db.byId.get(id)?.list||[];
-      const wrong=wrongOnly?new Set(summary([id]).wrong.map(signature)):null;
-      for(const entry of entries){
-        if(wrong&&!wrong.has(entry.key))continue;
-        const key=entry.key+'|'+entry.answer;
-        if(seen.has(key))repeated.add(key);else seen.add(key);
-      }
-    }
-    if(repeated.size)hint(parent,'dedupe','已合并 '+repeated.size+' 道重复'+(wrongOnly?'错题':'题'));
-  }
-  function row(parent,title,fn,extra,active=false){
-    const b=ui.button(parent,'sv-option'+(active?' sv-active':''),title,fn);
-    if(extra!=null)ui.el(b,'sv-num',extra,'span');
-    if(active)ui.icon(b,'check');
-    return b;
+    ui.symbol(row,'x','关闭提示',()=>{dismiss(id);row.remove()});
   }
   function sourceWarning(set,ids){
     if(set.conflicts.length){
@@ -195,293 +147,154 @@ function studyView(plugin,start,cfg){
       ui.icon(b,'chevron-right');
     }
   }
-  function actions(set,ids,track){
-    sourceWarning(set,ids);
-    const label=set.done&&set.done<set.total?'继续练习':'开始练习';
-    if(track){
-      const bar=ui.operations(track);
-      const count=set.wrong.length;
-      const wrong=ui.symbol(bar,'book-x','错题本',enterWrong,'sv-mistakes');
-      wrong.title='错题本 · '+count+' 道';
-      if(count>9)wrong.classList.add('sv-multi-count');
-      if(count>99)wrong.classList.add('sv-many');
-      if(count>999)wrong.classList.add('sv-thousands');
-      if(!count)wrong.classList.add('sv-empty');
-      ui.el(wrong,'sv-num',String(count),'span');
-      ui.symbol(bar,'play',label,()=>practice(ids),'sv-go sv-primary');
-      return;
-    }
-    const bar=ui.el(frame,'sv-actions sv-footer');
-    const launch=ui.button(bar,'sv-primary sv-grow mod-cta',label,()=>practice(ids),'play');
-    launch.disabled=!ids.length;
-    launch.title=label;launch.setAttribute('aria-label',label);
-    const wrong=ui.button(bar,'sv-alt sv-mistakes','错题本',enterWrong,'book-x');
-    wrong.disabled=!ids.length;
-    wrong.title='错题本 · '+set.wrong.length+' 道';wrong.setAttribute('aria-label','错题本');
-    ui.el(wrong,'sv-num',String(set.wrong.length),'span');
-  }
-  function home(){
-    const head=ui.section('选择题','list-checks');
-    const ids=activeIds();
-    ui.button(head,'sv-action sv-tail',rangeTitle,openGroupsPage,'layers');
-    if(!ids.length){
-      const name=!ready?'正在读取题库…':banks.length?'选择笔记':'添加题库';
-      const pick=ui.button(root,'sv-alt sv-full',name,()=>banks.length?go('banks'):area.inspect('import'),'folder-open');
-      pick.disabled=!ready;return;
-    }
-    const caption=rangeName(ids);
-    const set=summary(ids);
-    const track=ui.progress(caption,set.done,set.total,()=>go('banks'),caption+' · 选择笔记',false,
-      {label:'已答题数 · 查看练习范围',open:()=>area.inspect('quiz')});
-    actions(set,ids,track);
-  }
-  function picker(){
-    for(const b of banks){
-      const btn=row(root,label(b),()=>selectBank(b.id),b.questions.length+' 题',!cfg.combined&&single===b.id);
-      btn.title=b.path||b.name;
-    }
-    ui.button(root,'sv-action sv-full',rangeTitle,openGroupsPage,'layers');
-  }
-  function branch(group,n,open,counts,wrong){
-    const block=ui.el(root,'sv-branch');
-    const line=ui.el(block,'sv-branch-line');
-    const toggle=ui.button(line,'sv-fold-group',group.name,()=>{
-      if(open.has(group.id))open.delete(group.id);else open.add(group.id);
-      render();
-    },open.has(group.id)?'chevron-down':'chevron-right');
-    toggle.setAttribute('aria-expanded',String(open.has(group.id)));
-    ui.el(line,'sv-num',counts,'span');
-    if(wrong){
-      const b=ui.symbol(line,'play','练习「'+group.name+'」错题',()=>practice(group.ids,'wrong'));
-      b.disabled=!n;
-    }else{
-      groupMenu(line,group);
-      if(pendingDelete===group.id)confirmDelete(block,group);
-      checkbox(line,'勾选整组 '+group.name,n===group.ids.length&&n>0,on=>selectGroup(group,null,on),n>0&&n<group.ids.length,!group.ids.length);
-    }
-    return open.has(group.id)?ui.el(block,'sv-children'):null;
-  }
-  function checkbox(parent,title,checked,fn,half=false,disabled=false){
-    const input=ui.el(parent,'sv-box',null,'input');
-    input.type='checkbox';input.checked=checked;input.indeterminate=half;input.disabled=disabled;
-    input.setAttribute('aria-label',title);input.title=title;
-    input.onchange=()=>fn(input.checked);
-    return input;
-  }
-  function contextMenu(node,items){
-    if(!api.Menu)return;
-    const show=(event,key=false)=>{
-      event.preventDefault();event.stopPropagation();
-      const menu=new api.Menu();
-      for(const [title,icon,fn,danger] of items){
-        menu.addItem(item=>{
-          item.setTitle(title).setIcon(icon).onClick(()=>{
-            if(!plugin.disposed&&visible&&page==='groups'&&root?.contains(node))fn();
-          });
-          if(danger)item.setWarning?.(true);
+  function home(top=0){
+    const create=studyGroupHead(ui,{
+      labels:['选择题','错题本'],icons:['list-checks','book-x'],caption:'选择题',
+      createTitle:'新建选择题组',createText:'新建组',create:()=>editGroup(),
+      filtered:wrongOnly,change:next=>{
+        wrongOnly=next;
+        draw(list.scrollTop);
+      }
+    });
+    create.disabled=!ready;
+    const list=ui.el(root,'sv-group-list');
+    // Only the rows change on a mode switch. The controls retain pointer
+    // capture and keyboard focus and the list keeps its scroll position.
+    function draw(top){
+      list.replaceChildren();
+      list.setAttribute('aria-label',wrongOnly?'错题本':'选择题组');
+      list.classList.toggle('sv-filtered',wrongOnly);
+      if(!ready)ui.el(list,'sv-muted','正在读取题库…');
+      const seen=new Map();
+      for(const group of groups){
+        const key=JSON.stringify(group.ids);
+        if(!seen.has(key)){
+          const s=summary(group.ids);
+          seen.set(key,{done:s.done,total:s.total,wrong:s.wrong.length});
+        }
+        const {done,total,wrong}=seen.get(key);
+        const edit=()=>editGroup(group,'notes');
+        const inspect=()=>{
+          switchGroup(group);
+          if(wrongOnly)go('wrong');else area.inspect('quiz');
+        };
+        studyGroupRow(list,{
+          Menu:api.Menu,setIcon:api.setIcon,group,review:false,done:wrongOnly?wrong:done,total,edit,
+          quantity:wrongOnly?wrong:null,
+          editTitle:'编辑选择题组',context:groupActions(group),
+          details:{label:wrongOnly?'查看错题':'查看练习范围',open:inspect},
+          metric:wrongOnly?'错题占比':'答题进度',empty:'暂无题目',
+          goTitle:wrongOnly?'练习错题':done&&done<total?'继续练习':'开始练习',
+          enabled:wrongOnly?wrong>0:total>0,
+          go:()=>{
+            const current=groups.find(g=>g.id===group.id);
+            if(!current?.ids.length)return;
+            switchGroup(current);practice(current.ids);
+          }
         });
       }
-      if(key&&menu.showAtPosition){
-        const pos=node.getBoundingClientRect();
-        menu.showAtPosition({x:pos.left+12,y:pos.bottom});
-      }else menu.showAtMouseEvent(event);
-    };
-    node.oncontextmenu=e=>show(e);
-    node.onkeydown=e=>{
-      if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))show(e,true);
-    };
-  }
-  function groupMenu(line,group){
-    if(group.id==='ungrouped'){
-      contextMenu(line,[[newGroupTitle,'folder-plus',()=>edit('create')]]);
-      return;
+      studyListScroll(list,top,revealGroup);revealGroup=null;
     }
-    contextMenu(line,[
-      ['重命名','pencil',()=>edit('rename',group)],
-      ['调整成员','list-checks',()=>edit('members',group)],
-      ['删除编组','trash-2',()=>{pendingDelete=group.id;render()},true]
-    ]);
+    draw(top);
   }
-  function noteMenu(line,group,b){
-    const items=[['只选这篇','file-check',()=>selectBank(b.id)]];
-    if(cfg.groups.length)items.push(['调整所属编组','folders',()=>edit('note',null,b)]);
-    if(group.id!=='ungrouped')items.push(['从本组移除','folder-minus',()=>{
-      applyGroups(cfg.groups.map(g=>g.id===group.id?{...g,ids:g.ids.filter(k=>k!==b.id)}:g),group.id);
-    }]);
-    contextMenu(line,items);
+  let editor=null,revealGroup=null;
+  class SelectionDialog extends api.Modal{
+    constructor(title,build,release){
+      super(app);this.titleText=title;this.build=build;this.release=release;
+    }
+    onOpen(){
+      const doc=w?.containerEl?.ownerDocument;
+      if(this.containerEl&&doc?.body&&this.containerEl.ownerDocument!==doc){
+        doc.body.appendChild(this.containerEl);doc.defaultView?.focus?.();
+      }
+      this.modalEl.classList.add('xr-modal');
+      this.contentEl.classList.add('xr-dialog');
+      this.setTitle(this.titleText);
+      this.build(this,studyTools(this.contentEl,api.setIcon));
+    }
+    onClose(){
+      this.release(this);this.contentEl.replaceChildren();
+    }
   }
-  function confirmDelete(block,group){
-    const banner=ui.el(block,'sv-remove-confirm');
-    banner.setAttribute('role','alert');
-    ui.el(banner,'','删除「'+group.name+'」？笔记和进度会保留。','span');
-    const bar=ui.el(banner,'sv-confirm-actions');
-    const cancel=()=>{pendingDelete=null;render()};
-    ui.button(bar,'sv-action','取消',cancel);
-    ui.button(bar,'sv-action sv-danger','删除',()=>{
-      if(pendingDelete===group.id)applyGroups(cfg.groups.filter(g=>g.id!==group.id),'ungrouped');
+  function closeEditors(){
+    editor?.close();detail?.close();
+  }
+  function popup(title,build){
+    if(plugin.disposed||!visible||editor)return;
+    editor=new SelectionDialog(title,build,dialog=>{
+      if(editor===dialog){editor=null;plugin.groupDialog=null}
     });
-    banner.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel()}};
+    plugin.groupDialog=editor;editor.open();
   }
-  function selectionLabel(ids){
-    const unit=ids.some(id=>!byId(id)?.path)?' 项':' 篇笔记';
-    return '已选 '+ids.length+unit;
+  function groupActions(group){
+    return [
+      ['重命名','pencil',()=>editGroup(group,'rename')],
+      ['编辑组','list-edit',()=>editGroup(group,'notes')],
+      ['删除组','trash-2',()=>deleteGroup(group),true]
+    ];
   }
-  function rangeName(ids){
-    if(ids.length===1)return label(byId(ids[0]));
-    const chosenGroups=chosen();
-    if(chosenGroups.length===1){
-      const selected=chosenGroups[0];
-      const full=groups.find(g=>g.id===selected.id),members=new Set(selected.ids);
-      if(selected.id!=='ungrouped'&&full?.ids.length===ids.length&&
-          members.size===ids.length&&ids.every(id=>members.has(id)))return selected.name;
-    }
-    return selectionLabel(ids);
+  function applyGroups(next,activate){
+    cfg.groups=next;refreshGroups();
+    if(activate){cfg.scopeGroup=activate;revealGroup=activate}
+    else if(!next.some(g=>g.id===cfg.scopeGroup))cfg.scopeGroup=next[0]?.id||null;
+    answers.clear();persist();render();
   }
-  function groupView(){
-    const ids=activeIds(),set=summary(ids);
-    const header=ui.el(root,'sv-range-head');
-    const line=ui.el(header,'sv-kind');
-    const selected=ui.el(line,'sv-selection-count',selectionLabel(ids),'strong');
-    selected.setAttribute('aria-live','polite');
-    ui.button(line,'sv-action sv-tail',newGroupTitle,()=>edit('create'),'plus');
-    const status=ui.el(header,'sv-range-progress');
-    const track=studyTools(status,api.setIcon).progress('答题进度',set.done,set.total);
-    selected.title=track.title='答题进度 · '+track.title;
-    if(!groups.length)ui.el(root,'sv-muted','还没有含选择题的笔记。');
-    for(const g of groups){
-      const picked=new Set(draftPicks[g.id]||[]);
-      const count=g.ids.filter(id=>picked.has(id)).length;
-      const kids=branch(g,count,openGroups,count+' / '+g.ids.length,false);
-      if(!kids)continue;
-      for(const id of g.ids){
-        const b=byId(id),line=ui.el(kids,'sv-choice-line',null,'label');
-        line.title=b.path||b.name;
-        ui.el(line,'sv-label',label(b),'span');
-        ui.el(line,'sv-num',b.questions.length+' 题','span');
-        checkbox(line,label(b),picked.has(id),on=>selectGroup(g,id,on));
-        noteMenu(line,g,b);
+  function deleteGroup(group){
+    popup('删除组',(dialog,tools)=>{
+      const box=dialog.contentEl;
+      tools.el(box,'sv-remove-confirm','删除「'+group.name+'」？笔记和答题记录会保留。');
+      const bar=tools.el(box,'xr-action-buttons sv-confirm-actions');
+      const cancel=tools.button(bar,'xr-cancel','取消',()=>dialog.close());
+      tools.button(bar,'mod-warning','删除',()=>{
+        if(editor!==dialog)return;
+        applyGroups(cfg.groups.filter(g=>g.id!==group.id));dialog.close();
+      });
+      cancel.focus();
+    });
+  }
+  function editGroup(group=null,focus='name'){
+    const deck=group?cfg.groups.find(g=>g.id===group.id):null;
+    if(group&&!deck)return;
+    const title=deck?'管理选择题组':'新建选择题组';
+    popup(title,dialog=>{
+      const notes=banks.map(b=>({path:b.path||b.name+'.md',id:b.id,count:b.questions.length}))
+        .sort((a,b)=>a.path.localeCompare(b.path,'zh',{numeric:true}));
+      // Legacy folders and Markdown notes can share a display name.
+      const occupied=new Set();
+      for(const note of notes){
+        let path=note.path;
+        for(let i=2;occupied.has(path);i++)path=note.path.replace(/\.md$/i,'')+' ('+i+').md';
+        note.path=path;occupied.add(path);
       }
-    }
-    duplicates(root,chosen().flatMap(g=>g.ids));actions(set,ids);
-  }
-  function applyGroups(next,expand){
-    // A temporary pick shown on first entry must not become a saved practice
-    // selection just because the user edits a shortcut.
-    const saved=regroup(cfg.picks,next);
-    draftPicks=preview?regroup(draftPicks,next):saved;
-    cfg.groups=next;cfg.picks=saved;
-    groups=groupsFor(cfg,banks);
-    if(expand)openGroups.add(expand);
-    if(!groups.some(g=>openGroups.has(g.id))&&groups.length)openGroups.add(groups[0].id);
-    pendingDelete=null;
-    editing=null;
-    persist();
-    if(page==='groups')render();else go('groups');
-  }
-  function edit(kind,group,note){
-    const saved=cfg.groups.find(g=>g.id===group?.id);
-    // Editing shortcuts has its own checkboxes. Never start from the practice picks.
-    editing={kind,id:saved?.id,name:saved?.name||'',note:note?.id,
-      ids:new Set(note?cfg.groups.filter(g=>g.ids.includes(note.id)).map(g=>g.id):saved?.ids||[])};
-    go('edit');
-  }
-  function editor(){
-    const draft=editing,{kind,id}=draft;
-    const create=kind==='create',rename=kind==='rename',note=kind==='note';
-    let field;
-    if(create||rename){
-      field=ui.el(root,'sv-field',null,'input');
-      field.type='text';field.maxLength=60;field.value=draft.name;
-      field.placeholder=create?nextGroupName(cfg.groups):'编组名称';
-      field.setAttribute('aria-label',create?'编组名称，留空使用'+field.placeholder:'编组名称');
-      field.oninput=()=>{draft.name=field.value};
-      field.onkeydown=e=>{
-        if(e.isComposing||e.keyCode===229||e.repeat)return;
-        if(e.key==='Escape'){e.preventDefault();e.stopPropagation();back();return}
-        if(e.key!=='Enter'||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;
-        e.preventDefault();finish();
-      };
-    }else{
-      const item=byId(draft.note);
-      ui.el(root,'sv-form-title',note?(item?label(item):'笔记'):draft.name,'strong');
-    }
-    if(!rename){
-      const list=ui.el(root,'sv-children sv-edit-list');
-      for(const source of note?cfg.groups:banks){
-        const line=ui.el(list,'sv-choice-line',null,'label');
-        const name=note?source.name:label(source);
-        line.title=source.path||source.name;
-        ui.el(line,'sv-label',name,'span');
-        if(!note)ui.el(line,'sv-num',source.questions.length+' 题','span');
-        checkbox(line,name,draft.ids.has(source.id),on=>on?draft.ids.add(source.id):draft.ids.delete(source.id));
-      }
-    }
-    const msg=ui.el(root,'sv-warning');
-    msg.setAttribute('role','alert');
-    const footer=ui.el(frame,'sv-actions sv-footer');
-    function finish(){
-      if(editing!==draft||page!=='edit')return;
-      const name=draft.name.trim()||(create?nextGroupName(cfg.groups):'');
-      if(create||rename){
-        if(!name||name==='未分组'||cfg.groups.some(g=>g.id!==id&&g.name.trim()===name)){
-          msg.textContent=!name?'请填写名称。':name==='未分组'?'「未分组」是默认名称。':'已有同名编组。';
-          field.focus();return;
+      const entered=new Set(deck?.ids||[]),available=new Set(notes.map(n=>n.id));
+      const selected=new Set(notes.filter(n=>entered.has(n.id)).map(n=>n.path));
+      const counts=new Map(notes.map(n=>[n.path,n.count]));
+      studyGroupEditor(dialog,{
+        title,groupLabel:'选择题组名称',groups:cfg.groups,deck,notes,counts,selected,
+        t:zh=>zh,focus,reserved:['未分组'],
+        commitGroup(name,checks){
+          if(editor!==dialog||plugin.disposed)return '窗口已关闭。';
+          const ids=notes.filter(n=>checks.has(n.path)).map(n=>n.id);
+          if(ids.some(id=>!byId(id)))return '笔记已变化，请重新选择。';
+          // Preserve unavailable members and the original order of surviving notes.
+          const kept=(deck?.ids||[]).filter(id=>!available.has(id)||ids.includes(id));
+          const id=deck?.id||'g-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
+          const changed={...deck,id,name,ids:unique([...kept,...ids])};
+          const next=deck?cfg.groups.map(g=>g.id===id?changed:g):[...cfg.groups,changed];
+          applyGroups(next,!deck?id:null);
         }
-      }
-      if(note){
-        const next=cfg.groups.map(g=>({...g,ids:draft.ids.has(g.id)?unique([...g.ids,draft.note]):g.ids.filter(k=>k!==draft.note)}));
-        applyGroups(next,[...draft.ids][0]||'ungrouped');
-      }else if(create){
-        const key='g-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
-        applyGroups([...cfg.groups,{id:key,name,ids:[...draft.ids]}],key);
-      }else{
-        const next=cfg.groups.map(g=>g.id!==id?g:rename?{...g,name}:{...g,ids:[...draft.ids]});
-        applyGroups(next,id);
-      }
-    }
-    ui.button(footer,'sv-alt','取消',back);
-    ui.button(footer,'sv-primary sv-grow mod-cta',create?'创建':'保存',finish);
-    if(field){field.focus();if(rename)field.select?.()}
+      });
+    });
   }
   function wrongView(){
-    const ids=allWrong?banks.map(b=>b.id):activeIds(),set=summary(ids),n=set.wrong.length;
-    const tabs=ui.el(root,'sv-segments sv-scopes');
-    for(const [all,name] of [[false,'本次范围'],[true,'全部题库']]){
-      const btn=ui.button(tabs,'sv-segment',name,()=>{
-        if(allWrong!==all){allWrong=all;displayed=false;render(true)}
-      });
-      btn.setAttribute('aria-pressed',String(all===allWrong));
-    }
+    const ids=activeIds(),set=summary(ids);
     sourceWarning(set,ids);
-    if(set.conflicts.length&&!n)return;
-    const head=ui.el(root,'sv-kind sv-error-count');
-    ui.el(head,'sv-num',String(n),'strong');ui.el(head,'','道错题','span');
-    if(!allWrong&&ids.length===1){
-      ui.el(head,'sv-label sv-tail',label(byId(ids[0])),'span');
-      for(const [index,q] of set.wrong.entries()){
-        const b=row(root,String(index+1).padStart(2,'0')+'　'+q.stem,()=>practice(ids,'wrong',q.id));
-        b.title=q.stem;ui.icon(b,'chevron-right');
-      }
-    }else{
-      ui.button(head,'sv-action sv-tail',rangeTitle,openGroupsPage,'layers');
-      const list=allWrong?groups:chosen();
-      for(const g of list){
-        const count=summary(g.ids).wrong.length;
-        const kids=branch(g,count,openWrong,count,true);
-        if(!kids)continue;
-        for(const id of g.ids){
-          const b=byId(id),k=summary([id]).wrong.length;
-          const pick=row(kids,label(b),()=>practice([id],'wrong'));
-          pick.title=b.path||b.name;pick.disabled=!k;
-          const track=ui.el(pick,'sv-mini',null,'span');
-          ui.el(track,'sv-fill',null,'span').style.width=(n?Math.min(100,100*k/n):0)+'%';
-          ui.el(pick,'sv-num',k,'span');ui.icon(pick,'chevron-right');
-        }
-      }
-      duplicates(root,list.flatMap(g=>g.ids),true);
+    if(set.conflicts.length&&!set.wrong.length)return;
+    if(!set.wrong.length){ui.el(root,'sv-muted','暂无错题');return}
+    for(const [index,q] of set.wrong.entries()){
+      const b=ui.button(root,'sv-option',String(index+1).padStart(2,'0')+'　'+q.stem,()=>practice(ids,'wrong',q.id));
+      b.title=q.stem;ui.icon(b,'chevron-right');
     }
-    const retry=ui.button(ui.el(frame,'sv-actions sv-footer'),'sv-primary mod-cta sv-grow',n?'练这 '+n+' 道错题':'暂无错题',()=>practice(ids,'wrong'),'play');
-    retry.disabled=!n;
   }
   function conflictView(){
     const job=previous;
@@ -500,21 +313,35 @@ function studyView(plugin,start,cfg){
       });
       ui.el(pick,'sv-answer',q.correct.map(i=>String.fromCharCode(65+i)+'. '+q.options[i]).join('、'),'span');
     }
-    hint(root,'source','只用于本次组合，原笔记不变。');
+    hint(root,'source','只用于本次练习，原笔记不变。');
   }
   function render(reset=false){
-    if(plugin.disposed||!frame||!visible)return;
-    const forms={create:newGroupTitle,rename:'重命名',members:'调整成员',note:'调整所属编组'};
-    const titles={home:null,banks:'选择笔记',groups:rangeTitle,wrong:'错题本',resolve:'选择答案来源',edit:forms[editing?.kind]};
-    const previousScroll=root&&root!==frame?root:frame.parentElement;
-    const top=reset?0:previousScroll?.scrollTop||0;
-    navigate(titles[page],back);
-    frame.replaceChildren();
-    const pinned=['groups','edit','wrong'].includes(page);
-    frame.classList.toggle('sv-with-footer',pinned);
-    root=pinned?studyTools(frame,api.setIcon).el(frame,'sv-list-body'):frame;
+    if(plugin.disposed||!visible)return;
+    if(page!=='home'){
+      const title=page==='wrong'?'错题本 · '+(namedGroup()?.name||''):'选择答案来源';
+      if(!detail){
+        detail=new SelectionDialog(title,modal=>{
+          modal.contentEl.classList.add('sv-panel','sv-quiz','sv-quiz-detail');
+          render(true);
+        },modal=>{
+          if(modal!==detail)return;
+          detail=plugin.detailDialog=null;previous=null;page='home';
+          render();
+        });
+        plugin.detailDialog=detail;detail.open();return;
+      }
+      const box=detail.contentEl,top=reset?0:root?.scrollTop||0;
+      detail.setTitle(title);
+      box.replaceChildren();
+      root=studyTools(box,api.setIcon).el(box,'sv-list-body');
+      ui=studyTools(root,api.setIcon);
+      if(page==='wrong')wrongView();else conflictView();
+      root.scrollTop=top;return;
+    }
+    if(!frame)return;
+    const top=frame.querySelector('.sv-group-list')?.scrollTop||0;
+    frame.replaceChildren();root=frame;
     ui=studyTools(root,api.setIcon);
-    const scroller=pinned?root:frame.parentElement;
     if(plugin.groupsLocked||saveWarning)ui.el(root,'sv-warning','编组暂未保存，请检查文件。');
     if(dataWarning&&dataWarning!==hiddenWarning&&page==='home'){
       if(!warningSource)ui.el(root,'sv-warning',dataWarning);
@@ -525,13 +352,7 @@ function studyView(plugin,start,cfg){
         ui.symbol(box,'x','关闭格式提示',()=>{hiddenWarning=dataWarning;render()});
       }
     }
-    ({home,groups:groupView,banks:picker,wrong:wrongView,resolve:conflictView,edit:editor})[page]();
-    if(scroller)scroller.scrollTop=top;
-    if(pendingDelete){
-      const banner=root.querySelector('.sv-remove-confirm');
-      banner?.scrollIntoView?.({block:'nearest'});
-      banner?.querySelector('button')?.focus({preventScroll:true});
-    }
+    home(top);
   }
   function renderTipsSettings(){
     if(!tipsEl)return;
@@ -566,12 +387,7 @@ function studyView(plugin,start,cfg){
     tools.choices(row(practice.box,keyLabel),keyLabel,
       Object.keys(layouts).map(key=>[key,key]),cfg.layout||progress?.layout||'1234',value=>{cfg.layout=value;persist()});
     const scope=section(t('题库范围','Question banks'));
-    tools.button(scope.head,'sv-text-button sv-pref-link',t(rangeTitle,'Choose practice scope'),()=>{
-      app.setting?.close?.();
-      if(!visible)toggle();
-      openGroupsPage();area.show?.();
-    },'layers');
-    const followLabel=t('跟随当前笔记','Follow active note');
+    const followLabel=t('定位当前笔记所在组','Find the current note’s group');
     const followBox=tools.el(row(scope.box,followLabel,'sv-pref-switch'),'',null,'input');
     followBox.type='checkbox';followBox.checked=cfg.follow;
     followBox.setAttribute('role','switch');followBox.setAttribute('aria-label',followLabel);
@@ -595,9 +411,9 @@ function studyView(plugin,start,cfg){
     renderTipsSettings();
     return ()=>{if(preferencesEl===el){preferencesEl=null;tipsEl=null}};
   }
-  function mount(node,route){
-    frame=root=node;navigate=route;render();
-    return ()=>{if(frame===node){frame=root=null;ui=null;navigate=null}};
+  function mount(node){
+    frame=root=node;render();
+    return ()=>{if(frame===node){frame=null;if(!detail){root=null;ui=null}}};
   }
   on('study-view:change-v1',setVisible);
   on('study-view:query-v1',reply=>{
@@ -605,8 +421,8 @@ function studyView(plugin,start,cfg){
   });
   on('file-open',file=>{
     if(plugin.disposed)return;
-    const old=single;follow(file);
-    if(old!==single&&page!=='edit'&&page!=='resolve')render();
+    follow(file);
+    if(revealGroup!=null&&page==='home')render();
   });
   function inspect(path,text,file){
     const info=inspectQuizNote(text,path);
@@ -627,26 +443,32 @@ function studyView(plugin,start,cfg){
     const totals=['已答 '+set.done+' / '+set.total,'错题 '+set.wrong.length];
     if(set.duplicates)totals.push('重复 '+set.duplicates);
     if(set.conflicts.length)totals.push('答案冲突 '+set.conflicts.length);
-    const name=ids.length?rangeName(ids):'';
-    return {title:'练习范围',name:name||'选择题',text:totals.join(' · '),entries,actions:[{label:'错题本',run:enterWrong}]};
+    return {title:'练习进度',name:namedGroup()?.name||'选择题',text:totals.join(' · '),entries};
   }
   area=joinStudyArea(plugin,api,{
     inspect,coverage,imported:()=>plugin.schedule(0),
     importRules:()=>({includes:path=>plugin.inScope(path)}),
     id:'quiz',order:1,name:(t=zh=>zh)=>t('选择题','Quiz'),visible:()=>visible,toggle,mount,preferences,livePreferences:true
   });
+  function chooseScope(){
+    if(!visible)toggle();
+    if(!banks.length){area.show?.();area.inspect('import');return}
+    if(cfg.groups.length>1)area.show?.();
+    else editGroup(cfg.groups[0]||null,'notes');
+  }
   function launch(){
     const ids=activeIds();
     if(!visible)toggle();
+    if(editor||detail)return;
     if(ids.length)practice(ids);
     else if(!ready||!banks.length)start();
-    else {openGroupsPage();area.show()}
+    else chooseScope();
   }
   return {
-    update,render,resolve,currentRequest,hints,launch,toggle,config:cfg,
+    update,render,resolve,currentRequest,hints,launch,chooseScope,toggle,config:cfg,
     keyboardLayout:()=>cfg.layout||progress?.layout||'1234',
     get visible(){return visible},
-    dispose(){area.dispose();answers.clear();banks=[]}
+    dispose(){closeEditors();area.dispose();answers.clear();banks=[]}
   };
 }
 module.exports={studyView,inspectQuizNote};

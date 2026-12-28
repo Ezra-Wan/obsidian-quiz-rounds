@@ -74,7 +74,7 @@ class PracticeModal extends Modal {
       // A command can run before initial indexing. Resolve the now-current
       // selection here too, so a cold launch never bypasses answer conflicts.
       const request=this.request||this.plugin.study.currentRequest();
-      if(!request.ids.length){root.textContent='请在 Learn 中选择要练习的题库。';return}
+      if(!request.ids.length){this.close();this.plugin.study.chooseScope();return}
       const view=this.plugin.study.resolve(request,banks,data);
       data.bank=view.id;data.mode=request.mode;
       if(cfg.layout)data.layout=cfg.layout;

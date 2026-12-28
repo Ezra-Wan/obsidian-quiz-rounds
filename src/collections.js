@@ -13,7 +13,7 @@ const read=(obj,key)=>Object.hasOwn(obj,key)?obj[key]:null;
 // Only bank identities and per-group checkboxes are persisted. A missing or
 // temporarily malformed note stays a member and never becomes a practice source.
 function preferences(raw){
-  const cfg={version:1,groups:[],picks:{},single:null,combined:false,follow:true,mode:'order',layout:null,tips:[]};
+  const cfg={version:1,groups:[{id:'g-main',name:'默认选择题组',ids:[]}],groupRows:true,picks:{},single:null,scopeGroup:'g-main',combined:true,follow:false,mode:'order',layout:null,tips:[]};
   if(raw==null)return cfg;
   const dict=x=>x&&typeof x==='object'&&!Array.isArray(x);
   const ids=a=>Array.isArray(a)&&a.every(v=>typeof v==='string');
@@ -22,14 +22,35 @@ function preferences(raw){
     !Object.entries(raw.picks).every(([id,v])=>/^(?:ungrouped|g-[a-z0-9-]+)$/.test(id)&&ids(v))||
     !raw.groups.every(g=>dict(g)&&typeof g.name==='string'&&g.name.trim()&&ids(g.ids)&&
       typeof g.id==='string'&&/^g-[a-z0-9-]+$/.test(g.id)&&!used.has(g.id)&&used.add(g.id)))throw Error('分组数据无法识别');
-  return {...raw,version:1,groups:raw.groups.map(g=>({...g,ids:unique(g.ids)})),
+  return restoreGroups({...raw,version:1,groups:raw.groups.map(g=>({...g,ids:unique(g.ids)})),
     picks:Object.fromEntries(Object.entries(raw.picks).map(([k,a])=>[k,unique(a)])),
     single:typeof raw.single==='string'?raw.single:null,combined:raw.combined===true,
+    scopeGroup:(raw.groupRows===true||raw.combined===true)&&used.has(raw.scopeGroup)?raw.scopeGroup:null,
     follow:raw.follow!==false,mode:['order','random','mix'].includes(raw.mode)?raw.mode:'order',
-    layout:['1234','QWER','ASDF'].includes(raw.layout)?raw.layout:null,tips:ids(raw.tips)?raw.tips:[]};
+    layout:['1234','QWER','ASDF'].includes(raw.layout)?raw.layout:null,tips:ids(raw.tips)?raw.tips:[]});
 }
-// A shortcut is a named set of sources. Moving a note between shortcuts
-// never changes which sources are selected, including temporarily offline notes.
+// Current groups are the only selectable scopes. A pre-group installation
+// may have saved an explicit note or a set of cross-group picks. Preserve
+// that selection once, without touching answer ids, sessions or source notes.
+function restoreGroups(cfg){
+  if(cfg.groupRows===true)return cfg;
+  const ids=cfg.combined?unique(Object.values(cfg.picks).flat()):cfg.single?[cfg.single]:[];
+  const same=g=>g.ids.length===ids.length&&g.ids.every(id=>ids.includes(id));
+  let active=cfg.groups.find(g=>g.id===cfg.scopeGroup);
+  if(!active&&ids.length)active=cfg.groups.find(same);
+  if(!active&&(ids.length||!cfg.groups.length)){
+    const taken=new Set(cfg.groups.map(g=>g.id));
+    let id='g-main',n=1;
+    while(taken.has(id))id='g-main-'+n++;
+    const name=cfg.groups.length?'上次练习':'默认选择题组';
+    active={id,name:cfg.groups.some(g=>g.name===name)?nextGroupName(cfg.groups):name,ids};
+    cfg.groups.push(active);
+  }
+  cfg.scopeGroup=active?.id||cfg.groups[0]?.id||null;
+  cfg.groupRows=true;
+  return cfg;
+}
+// Name fallback for an imported legacy selection whose label is already taken.
 function nextGroupName(groups){
   const names=new Set(groups.map(g=>g.name.trim()));
   const digits='一二三四五六七八九';

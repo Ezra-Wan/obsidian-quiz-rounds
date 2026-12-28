@@ -18,7 +18,7 @@ const shared=['engine','latency','question-text','round-merge','session','ui'];
 write('yiji-practice/manifest.json',read('manifest.json'));
 write('yiji-practice/styles.css',read('styles.css'));
 write('yiji-practice/SKILL.md',read('SKILL.md'));
-write('yiji-practice/main.js',"'use strict';\n"+bundle([...shared,'bank','numbering','markdown','scope','library','study-area','collections','quiz-check','import-check','study-view','media','guide','plugin'])+
+write('yiji-practice/main.js',"'use strict';\n"+bundle([...shared,'bank','numbering','markdown','scope','library','study-area','group-controls','collections','quiz-check','import-check','study-view','media','guide','plugin'])+
   "if(require.main===module&&typeof process!=='undefined'&&process.argv?.[2]==='--check'){\n"+
   "  load('./import-check').runImportCheck(require('node:fs'),load('./quiz-check').checkQuiz);\n"+
   "}else module.exports=load('./plugin');\n");

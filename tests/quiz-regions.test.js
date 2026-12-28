@@ -246,3 +246,25 @@ test('答案或选项错误指向原文件和行号，不能把漏答案提示�
   assert.equal((await lib.all()).banks[0].questions.length,2);
   assert.equal(parseMarkdown('今天的笔记\nA. 一段普通文字\nB. 说明').formatIssue,undefined);
 });
+
+test('一题被分隔线切开只算漏了一题，多个片段和相邻题分别统计',()=>{
+  const broken=['Q：中断','A. 甲','B. 乙','答案：B'];
+  for(const divider of ['---','***','___']){
+    for(const at of [1,2,3]){
+      const rows=[...broken];rows.splice(at,0,divider,'');
+      const x=parseMarkdown(block(...rows,'---',item('下一题')));
+      assert.equal(x.skipped,1);
+      assert.equal(x.dividerIssue.line,at+2);
+      assert.deepEqual(x.questions.map(q=>q.stem),['下一题']);
+    }
+  }
+  const fragments=broken.join('\n---\n');
+  const x=parseMarkdown(block(fragments,'---',fragments,'---',item('最后一题')));
+  assert.equal(x.skipped,2);
+  assert.equal(x.dividerIssue.line,3);
+  assert.deepEqual(x.questions.map(q=>q.stem),['最后一题']);
+  const y=parseMarkdown(block('Q：缺答案','A. 选项','---','Q：缺选项','---',item('保留')));
+  assert.equal(y.skipped,2);
+  assert.equal(y.dividerIssue,undefined);
+  assert.deepEqual(y.questions.map(q=>q.stem),['保留']);
+});

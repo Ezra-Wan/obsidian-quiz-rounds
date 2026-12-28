@@ -209,12 +209,16 @@ function parseMarkdown(text, path='') {
       if (line===null || divider.test(line)) {
         // Diagnose a cut in an unfinished question. Never guess that a real
         // divider was meant as content and join answers across it.
-        if(marked&&line&&stem&&!dividerIssue){
+        if(marked&&line&&(stem||options.size||promptLine)){
           let next=n+1;
           while(next<end&&lines[next]==='')next++;
-          const label=choiceLine.exec(lines[next]||'')?.[1].normalize('NFKC').toUpperCase();
-          if(label==='A'||(options.size&&(answerLine.test(lines[next]||'')||label&&label!=='Q'))){
-            dividerIssue={line:n+1,divider:line};
+          const tail=next<end?lines[next]||'':'';
+          const label=choiceLine.exec(tail)?.[1].normalize('NFKC').toUpperCase();
+          if(label==='A'||((options.size||promptLine)&&(answerLine.test(tail)||label&&label!=='Q'))){
+            dividerIssue??={line:n+1,divider:line};
+            // Only the orphaned options/answer count as a skipped question.
+            // No option, ID or answer crosses the separator.
+            reset();continue;
           }
         }
         discard();continue;

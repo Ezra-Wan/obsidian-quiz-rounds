@@ -178,13 +178,16 @@ function studyView(plugin,start,cfg){
     if(active)ui.icon(b,'check');
     return b;
   }
-  function actions(set,ids,track){
+  function sourceWarning(set,ids){
     if(set.conflicts.length){
       const b=ui.button(root,'sv-warning',set.conflicts.length+' 道题答案不同，选择来源',()=>{
         previous={from:page,ids};go('resolve');
       });
       ui.icon(b,'chevron-right');
     }
+  }
+  function actions(set,ids,track){
+    sourceWarning(set,ids);
     const label=set.done&&set.done<set.total?'继续练习':'开始练习';
     if(track){
       const bar=ui.operations(track);
@@ -345,6 +348,8 @@ function studyView(plugin,start,cfg){
       });
       btn.setAttribute('aria-pressed',String(all===allWrong));
     }
+    sourceWarning(set,ids);
+    if(set.conflicts.length&&!n)return;
     const head=ui.el(root,'sv-kind sv-error-count');
     ui.el(head,'sv-num',String(n),'strong');ui.el(head,'','道错题','span');
     if(!allWrong&&ids.length===1){
@@ -365,7 +370,7 @@ function studyView(plugin,start,cfg){
           const pick=row(kids,label(b),()=>practice([id],'wrong'));
           pick.title=b.path||b.name;pick.disabled=!k;
           const track=ui.el(pick,'sv-mini',null,'span');
-          ui.el(track,'sv-fill',null,'span').style.width=(n?100*k/n:0)+'%';
+          ui.el(track,'sv-fill',null,'span').style.width=(n?Math.min(100,100*k/n):0)+'%';
           ui.el(pick,'sv-num',k,'span');ui.icon(pick,'chevron-right');
         }
       }
@@ -483,7 +488,6 @@ function studyView(plugin,start,cfg){
     importRules:()=>({includes:path=>plugin.inScope(path)}),
     id:'quiz',order:1,name:(t=zh=>zh)=>t('选择题','Quiz'),visible:()=>visible,toggle,mount,preferences,livePreferences:true
   });
-  plugin.addCommand({id:'toggle-study-view',name:'切换学习面板',callback:toggle});
   function launch(){
     const ids=activeIds();
     if(!visible)toggle();

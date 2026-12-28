@@ -372,6 +372,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     lab.w.containerEl=new Element();
     lab.w.containerEl.ownerDocument.defaultView={...fakeWindow,navigator:{clipboard:{writeText:async text=>copied.push(text)}}};
     const copyCommands=()=>[...lab.palette.values()].filter(c=>c.id==='copy-ai-import');
+    const toggles=()=>[...lab.palette.values()].filter(c=>c.id==='toggle-study-view');
     const note=lab.addNote('题库/示例.md','判断？\nA 对\nB 错\n答案：A');
     const peer=lab.wire(new mod.exports(),'xigai-mirror');
     const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
@@ -402,6 +403,8 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.match(copied[1],/加入背诵组/);
     assert.doesNotMatch(copied[1],/### /);
     const original=learn();
+    assert.equal(toggles().length,1);
+    const oldToggle=toggles()[0];
     assert.equal(lab.find('sv-title').textContent,'Quiz & Recall');
     assert.equal(lab.panes[0].view.getDisplayText(),'Quiz & Recall');
     assert.equal(otherVault.find('sv-title').textContent,'Quiz');
@@ -443,6 +446,8 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(copied[2].includes('<!-- quiz -->'),first==='recall');
     assert.equal(copied[2].includes('背：'),first==='quiz');
     assert.notEqual(learn(),original);
+    assert.equal(toggles().length,1);assert.notEqual(toggles()[0],oldToggle);
+    oldToggle.callback();assert.equal(other.studyVisible??other.study.visible,true);
     assert.equal(lab.find('sv-title').textContent,first==='quiz'?'Recall':'Quiz');
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(icons.marks.size,1);
@@ -453,7 +458,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(lab.find(first==='quiz'?'sv-quiz':'sv-recall'),undefined);
     lab.ribbons[0].click();await nextUpdate();
     assert.equal(lab.panes.length,0);assert.deepEqual(changes,[false,true,false]);
-    other.onunload();assert.equal(lab.ribbons.length,0);assert.equal(copyCommands().length,0);
+    other.onunload();assert.equal(lab.ribbons.length,0);assert.equal(copyCommands().length,0);assert.equal(toggles().length,0);
     assert.equal(icons.marks.size,1);
     isolated.onunload();assert.equal(icons.marks.size,0);
     assert.ok(![...lab.palette.values()].some(c=>/learn/i.test(c.name)));
@@ -1113,4 +1118,25 @@ test('系统组合键、输入法、切窗、翻题和鼠标提交取消待交�
   el.down(' ');p.dialog.close();el.up(' ');p.action();await p.dialog.ready;
   assert.equal(p.dialog.contentEl.querySelector('.yp-result').children[0].textContent,'答对了');
   p.onunload();await p.writing;
+});
+
+test('相同题号的冲突来源先选答案再统计错题，另一份的历史不被套用',async()=>{
+  const lab=studyWorkspace(),text='同一题？\nA. 甲\nB. 乙\n答案：';
+  lab.addNote('题库/A.md',text+'A');lab.addNote('题库/B.md',text+'B');
+  const p=await lab.start();
+  lab.find('sv-primary').click();await p.dialog.ready;
+  p.dialog.contentEl.key('2');p.dialog.contentEl.key(' ');
+  p.dialog.close();await p.writing;
+  const stats=structuredClone(p.stored.stats);
+  lab.named('组库').click();tick(lab,'勾选整组 我的题库',true);
+  lab.named('错题本').click();
+  const resolve=lab.find('sv-warning');
+  assert.ok(resolve);assert.equal(lab.named('暂无错题'),undefined);
+  resolve.click();lab.named('题库/B.md').click();
+  assert.equal(lab.find('sv-error-count').children[0].textContent,'0');
+  assert.deepEqual(p.stored.stats,stats);
+  lab.find('sv-back').click();lab.named('回到单库').click();
+  lab.named('错题本').click();
+  assert.equal(lab.find('sv-error-count').children[0].textContent,'1');
+  p.onunload();
 });

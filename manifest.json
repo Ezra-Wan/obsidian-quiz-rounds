@@ -3,7 +3,7 @@
   "name": "Quiz Rounds · 刷选择题",
   "version": "0.3.0",
   "minAppVersion": "1.7.2",
-  "description": "Obsidian 背题插件。在笔记里练单选和多选，跨章节组库，穿插复习错题。",
+  "description": "Obsidian 背题插件。按组练习笔记里的单选和多选，自动穿插错题，答完查看解析。命令面板搜 Learn。",
   "author": "个人自用",
   "isDesktopOnly": true
 }

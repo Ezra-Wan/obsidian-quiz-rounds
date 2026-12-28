@@ -445,7 +445,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     const note=lab.addNote('题库/示例.md','判断？\nA 对\nB 错\n答案：A');
     const peer=lab.wire(new mod.exports(),'xigai-mirror');
     const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
-    Object.assign(peer,{document:doc,guideLang:'zh',guideBlocks:new Set(),idx:new Map(),items:[{members:[1],qs:[{key:'q1'},{key:'q2'}]}],
+    Object.assign(peer,{document:doc,guideLang:'zh',idx:new Map(),items:[{members:[1],qs:[{key:'q1'},{key:'q2'}]}],
       obs:{disconnect(){},observe(){}},s:{marks:{q1:2},skip:{},sections:{},decks:[{id:1,name:'随手背'}],options:{}},
       targets:new WeakMap()});
     const changes=[];lab.w.on('study-view:change-v1',value=>changes.push(value));
@@ -1120,7 +1120,14 @@ test('选择题的显示名已更新，原安装目录和插件 ID 保持不变'
   assert.doesNotMatch(manifest.description,/Obsidian|Learn|[\r\n]/i);
 });
 
-test('随包的导入示例可以直接练，代码行和大题不会拆出额外的选择题',()=>{
+test('发布包不注册教程，不依赖示例题库，版本与最低兼容版本一致',()=>{
+  const manifest=JSON.parse(fs.readFileSync(path.join(release,'manifest.json'),'utf8'));
+  const versions=JSON.parse(fs.readFileSync(path.join(__dirname,'../versions.json'),'utf8'));
+  assert.equal(versions[manifest.version],manifest.minAppVersion);
+  assert.doesNotMatch(fs.readFileSync(path.join(release,'main.js'),'utf8'),/quiz-rounds-guide|mountRoundsGuide|registerQuizGuide|行星小测/);
+  assert.doesNotMatch(fs.readFileSync(path.join(release,'styles.css'),'utf8'),/rounds-tutor|rounds-lesson/);
+});
+test('导入模板区分选择题、代码与大题',()=>{
   const skill=fs.readFileSync(path.join(release,'SKILL.md'),'utf8').replaceAll('\r\n','\n');
   assert.equal(skill,fs.readFileSync(path.join(__dirname,'../SKILL.md'),'utf8').replaceAll('\r\n','\n'));
   const source=skill.match(/\x60{4}markdown\n([\s\S]*?)\n\x60{4}/)[1];

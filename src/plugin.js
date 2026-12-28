@@ -49,6 +49,13 @@ class PracticeModal extends Modal {
     this.modalEl.setAttribute('aria-label','Quiz Rounds · 刷选择题');
   }
   async onOpen(){
+    // Obsidian attaches a modal to the focused window. Move the full overlay
+    // before mounting so keyboard, media and sizing use the main document.
+    const doc=this.app.workspace?.containerEl?.ownerDocument;
+    if(this.containerEl&&doc?.body&&this.containerEl.ownerDocument!==doc){
+      doc.body.appendChild(this.containerEl);
+      doc.defaultView?.focus?.();
+    }
     this.closed=false;
     const root=this.contentEl;
     root.textContent='正在读取题库…';
@@ -122,7 +129,12 @@ module.exports=class PracticePlugin extends Plugin {
     this.library=makeLibrary(vault,disk,msg=>new Notice(msg),this.rules);
     const start=request=>{
       if(this.disposed)return;
-      if(this.dialog){this.dialog.contentEl.focus();return}
+      if(this.dialog){
+        const content=this.dialog.contentEl;
+        content.ownerDocument.defaultView?.focus?.();
+        content.focus({preventScroll:true});
+        return;
+      }
       this.dialog=new PracticeModal(this,request);
       this.dialog.open();
     };

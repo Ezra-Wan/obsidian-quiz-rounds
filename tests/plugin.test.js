@@ -289,14 +289,23 @@ function studyWorkspace(iconApi={}){
 }
 const nextUpdate=()=>new Promise(resolve=>setTimeout(resolve,15));
 
-test('常驻入口、独立浮窗、单库跟随、无题保留与草稿续练',async()=>{
+test('常驻入口、默认左下停靠、单库跟随、无题保留与草稿续练',async()=>{
   const lab=studyWorkspace();
+  const left=lab.w.getLeftLeaf,dimensions=[];
+  lab.w.getLeftLeaf=split=>{
+    assert.equal(split,true);
+    const leaf=left(),learn=leaf.parent,files={setDimension:n=>dimensions[0]=n};
+    learn.parent={children:[files,learn]};learn.setDimension=n=>dimensions[1]=n;
+    return leaf;
+  };
   const first=lab.addNote('题库/A.md','甲？\nA 是\nB 否\n答案：A');
   const second=lab.addNote('题库/B.md','乙？\nA 一\nB 二\n答案：B');
   const other=lab.addNote('日记.md','不在范围');
   const p=await lab.start();
   assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
-  assert.equal(lab.w.requestedSize.width,360);
+  assert.equal(lab.w.requestedSize,undefined);
+  assert.equal(lab.panes[0].getRoot(),lab.w.leftSplit);
+  assert.deepEqual(dimensions,[50,50]);
   assert.equal(first.host.children.length,1);assert.equal(other.host.children.length,1);
   assert.equal(lab.reads.includes('日记.md'),false);assert.equal(p.status,undefined);
   assert.equal(lab.find('sv-count').textContent,'0 / 1');
@@ -872,7 +881,9 @@ if(process.env.STUDY_DEMO_VAULT&&process.env.RECALL_ROUNDS_ENTRY){
 test('从独立浮窗移到右侧栏，关闭后沿用位置，手动关闭窗格仍能从左栏恢复',async()=>{
   const lab=studyWorkspace();
   lab.addNote('题库/练习.md','选择？\nA 是\nB 否\n答案：A');
+  lab.settings.set('study-view:position:v2',{side:'window'});
   const p=await lab.start(),w=lab.w;
+  assert.equal(w.requestedSize.width,360);
   lab.find('sv-move').click();
   assert.deepEqual([...w.menu.keys()],['独立浮窗','文件列表下方','右侧栏','笔记下方']);
   w.menu.get('右侧栏')();await nextUpdate();
@@ -889,6 +900,7 @@ test('从独立浮窗移到右侧栏，关闭后沿用位置，手动关闭窗�
 });
 test('宿主不允许弹出窗口时，学习区仍能从左侧打开',async()=>{
   const lab=studyWorkspace();
+  lab.settings.set('study-view:position:v2',{side:'window'});
   lab.w.openPopoutLeaf=()=>{throw Error('disabled')};
   const p=await lab.start();
   assert.equal(lab.panes.length,1);assert.equal(lab.panes[0].getRoot(),lab.w.leftSplit);
@@ -1156,6 +1168,7 @@ test('Learn 将新浮窗恢复到上次的内容区宽高，收起后释放旧�
     }
   }
   const lab=studyWorkspace({ItemView:Popout});
+  lab.settings.set('study-view:position:v2',{side:'window'});
   const p=await lab.start();
   const pause=()=>new Promise(resolve=>setTimeout(resolve,315));
   await pause();
@@ -1253,7 +1266,9 @@ test('没有识别到题时可返回修改正文，不会创建文件；预览�
 });
 
 test('从浮窗移到侧栏后，未提交的题库内容和返回入口一起保留',async()=>{
-  const lab=studyWorkspace(),p=await lab.start();
+  const lab=studyWorkspace();
+  lab.settings.set('study-view:position:v2',{side:'window'});
+  const p=await lab.start();
   const v=lab.app.vault;
   v.getAbstractFileByPath=path=>v.getMarkdownFiles().find(f=>f.path===path);
   const source='三角形有几条边？\nA. 二\nB. 三\n答案：B';
@@ -1287,4 +1302,28 @@ test('不能按 UTF-8 完整读取的文件不进入导入预览，原文件仍�
   assert.equal(lab.find('sv-import-confirm'),undefined);
   assert.equal(lab.app.vault.getMarkdownFiles().length,0);
   p.onunload();
+});
+
+test('浮窗发起的练习在主窗口挂载整个答题框，键盘也跟着答题框走',async()=>{
+  let moved=0,focused=0,overlay;
+  class HostModal extends Modal{
+    constructor(app){
+      super(app);
+      this.containerEl=overlay=new Element();
+      this.containerEl.append(this.modalEl);this.modalEl.append(this.contentEl);
+      this.contentEl.ownerDocument.hasFocus=()=>false;
+    }
+  }
+  const P=getPlugin({Modal:HostModal}),p=new P(vault);
+  await p.onload();
+  const doc={...new Element().ownerDocument,hasFocus:()=>true,
+    defaultView:{...fakeWindow,focus(){focused++}},
+    body:{appendChild(node){moved++;assert.equal(node,overlay);for(const child of node.all())child.ownerDocument=doc}}};
+  p.app.workspace={containerEl:{ownerDocument:doc}};
+  p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl;
+  assert.equal(el.ownerDocument,doc);assert.equal(moved,1);assert.equal(focused,1);
+  el.key('2');el.key(' ');
+  assert.equal(el.querySelector('.yp-result').children[0].textContent,'答对了');
+  p.dialog.close();await p.writing;p.onunload();
 });

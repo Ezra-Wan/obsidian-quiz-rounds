@@ -170,7 +170,7 @@ function studySurface(plugin,api,primary){
     }
     return where;
   }
-  let position=pref('position')||{side:'window'};
+  let position=pref('position')||{side:'left'};
   // Keep popout geometry separately when the panel is temporarily docked.
   let floating=pref('floating')||(position.side==='window'?position:{});
   let sizing=null,settling=null,stopTracking=()=>{},freshHeight=!floating.height;
@@ -274,7 +274,7 @@ function studySurface(plugin,api,primary){
     if(where.tab||where.side==='window'||list.length!==2||!list.includes(g)||g.children?.length!==1)return;
     const other=list.find(x=>x!==g);
     if(!g.setDimension||!other?.setDimension)return;
-    const n=Math.max(12,Math.min(88,Number(where.percent)||42));
+    const n=Math.max(12,Math.min(88,Number(where.percent)||(where.side==='left'?50:42)));
     g.setDimension(n);other.setDimension(100-n);split.recomputeChildrenDimensions?.();
   }
   async function show(where,force){

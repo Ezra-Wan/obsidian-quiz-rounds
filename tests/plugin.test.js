@@ -306,12 +306,13 @@ function studyWorkspace(iconApi={}){
     return p;
   }
   class TestMenu{
-    constructor(){this.items=new Map()}
+    constructor(){this.items=new Map();this.icons=new Map()}
     addItem(setup){
-      let name;const item={setTitle(n){name=n;return this},setIcon(){return this},onClick:fn=>this.items.set(name,fn)};
+      const icons=this.icons;let name;
+      const item={setTitle(n){name=n;return this},setIcon(id){icons.set(name,id);return this},onClick:fn=>this.items.set(name,fn)};
       setup(item);return this;
     }
-    showAtMouseEvent(){w.menu=this.items}
+    showAtMouseEvent(){w.menu=this.items;w.menuIcons=this.icons}
   }
   async function start(stored){
     const P=getPlugin({ItemView:FakeItemView,PluginSettingTab:FakeSettings,Menu:TestMenu,...iconApi});
@@ -490,7 +491,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
       assert.equal(choices[0].attrs['aria-checked'],'true');
       assert.deepEqual(head.children.filter(node=>node.tag==='button').map(b=>b.className),['sv-action sv-tail']);
     }
-    assert.equal(icons.marks.size,1);
+    assert.equal(icons.marks.size,2);
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(otherVault.ribbons[0].icon,'rounds-learn-mark');
     assert.equal(lab.panes.length,1);assert.equal(peer.studyVisible,true);
@@ -522,7 +523,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     oldToggle.callback();assert.equal(other.studyVisible??other.study.visible,true);
     assert.equal(lab.find('sv-title').textContent,first==='quiz'?'Recall':'Quiz');
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
-    assert.equal(icons.marks.size,1);
+    assert.equal(icons.marks.size,2);
     await original.callback();await learn().callback();
     assert.deepEqual(changes,[false,true]);
     assert.equal(lab.ribbons.length,1);assert.equal(lab.panes.length,1);
@@ -531,7 +532,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     lab.ribbons[0].click();await nextUpdate();
     assert.equal(lab.panes.length,0);assert.deepEqual(changes,[false,true,false]);
     other.onunload();assert.equal(lab.ribbons.length,0);assert.equal(copyCommands().length,0);assert.equal(toggles().length,0);
-    assert.equal(icons.marks.size,1);
+    assert.equal(icons.marks.size,2);
     isolated.onunload();assert.equal(icons.marks.size,0);
     assert.ok(![...lab.palette.values()].some(c=>/learn/i.test(c.name)));
   });
@@ -969,8 +970,12 @@ test('左上点 Rounds 标志用于 Learn、页签和个性化预览，保留用
   lab.settings.set('study-view:look:v2',saved);
   lab.addNote('题库/甲.md','选择？\nA 是\nB 否\n答案：A');
   const p=await lab.start(),id='rounds-learn-mark';
-  assert.equal(icons.marks.size,1);
+  assert.equal(icons.marks.size,2);
   const svg=icons.marks.get(id);
+  const pen=icons.marks.get('rounds-group-edit');
+  assert.match(pen,/M3 4\.5h16M3 10\.5h9/);
+  lab.find('sv-group-row').oncontextmenu({preventDefault(){},stopPropagation(){}});
+  assert.deepEqual([...lab.w.menuIcons.values()],['pencil','rounds-group-edit','trash-2']);
   assert.ok(svg.includes('class="sv-rounds-mark"'));
   assert.ok(svg.includes('scale(4.166666667)'));
   assert.ok(svg.includes('cx="5.45" cy="5.4" r="1.64"'));
@@ -984,12 +989,14 @@ test('左上点 Rounds 标志用于 Learn、页签和个性化预览，保留用
   assert.deepEqual(lab.settings.get('study-view:look:v2'),saved);
   assert.equal(p.writes.length,0);
   tab.hide();p.onunload();
-  assert.equal(icons.marks.size,0);assert.deepEqual(icons.removed,[id]);
+  assert.equal(icons.marks.size,0);assert.deepEqual(icons.removed,[id,'rounds-group-edit']);
 });
 test('图标库不可用时使用原生入口，仍可打开 Learn',async()=>{
   const lab=studyWorkspace({addIcon(){throw Error('unsupported')}});
   const p=await lab.start();
   assert.equal(lab.ribbons[0].icon,'book-open-check');
+  lab.find('sv-group-row').oncontextmenu({preventDefault(){},stopPropagation(){}});
+  assert.equal(lab.w.menuIcons.get('编辑组'),'pencil');
   await p.commands['open-learn']();
   assert.equal(lab.panes.length,1);
   p.onunload();

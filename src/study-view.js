@@ -229,7 +229,7 @@ function studyView(plugin,start,cfg){
   function groupActions(group){
     return [
       ['重命名','pencil',()=>editGroup(group,'rename')],
-      ['编辑组','list-edit',()=>editGroup(group,'notes')],
+      ['编辑组',area?.groupEditIcon||'rounds-group-edit',()=>editGroup(group,'notes')],
       ['删除组','trash-2',()=>deleteGroup(group),true]
     ];
   }

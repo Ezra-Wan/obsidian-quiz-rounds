@@ -31,9 +31,15 @@ class Element {
  removeEventListener(k){delete this.events[k]}
  all(){return [this,...this.children.flatMap(e=>e.all())]}
  querySelector(cls){return this.all().find(e=>e.className?.split(' ').includes(cls.slice(1)))}
- key(k,mod={}){
+ sendKey(type,k,mod={}){
    let stopped=false;
-   this.events.keydown({target:this,key:k,preventDefault(){},stopPropagation(){stopped=true},...mod});
+   this.events[type]?.({target:this,key:k,preventDefault(){},stopPropagation(){stopped=true},...mod});
+   return stopped;
+ }
+ down(k,mod){return this.sendKey('keydown',k,mod)}
+ up(k,mod){return this.sendKey('keyup',k,mod)}
+ key(k,mod){
+   const stopped=this.down(k,mod);this.up(k,mod);
    return stopped;
  }
 }
@@ -1039,4 +1045,72 @@ test('提示词按需复制，遵守范围和同名冲突，剪贴板失败时�
   assert.match(notices.at(-1),/SKILL\.md/);
   assert.equal(plugin.writes.length,writes);
   plugin.onunload();
+});
+
+async function keyboardRound(layout='1234'){
+  const P=getPlugin(),text='<!-- quiz -->\nQ：多选\nA. 甲\nB. 乙\nC. 丙\nD. 丁\n答案：AB\n---\nQ：单选\nA. 对\nB. 错\n答案：B\n<!-- /quiz -->';
+  const p=new P({getMarkdownFiles:()=>[{path:'题库/按键.md'}],cachedRead:async()=>text});
+  p.stored={version:1,stats:{},sessions:{},layout};
+  await p.onload();p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl;
+  return {p,el,attempts:()=>Object.values(p.latest?.stats||{}).reduce((n,s)=>n+s.attempts,0),
+    result:()=>el.querySelector('.yp-result')?.children[0]?.textContent};
+}
+
+test('三个键的按下顺序都能补选，松开空格只交一次，长按不跳题',async()=>{
+  for(const layout of ['1234','QWER','ASDF']){
+    const [a,b]=layout.toLowerCase();
+    for(const inputs of [[a,b,' '],[b,a,' '],[a,' ',b],[b,' ',a],[' ',a,b],[' ',b,a]]){
+      const {p,el,attempts,result}=await keyboardRound(layout);
+      for(const k of inputs){el.down(k);el.down(k,{repeat:true})}
+      el.down(b); // A second keydown without release must not toggle b off.
+      assert.equal(result(),undefined);assert.equal(attempts(),0);
+      el.up(' ');assert.equal(result(),'答对了');assert.equal(attempts(),1);
+      el.down(' ',{repeat:true});el.up(' ');el.up(' ');
+      assert.equal(result(),'答对了');assert.equal(attempts(),1);
+      el.up(a);el.up(b);el.down(' ');assert.equal(result(),'答对了');
+      el.up(' ');assert.equal(el.querySelector('.yp-stem').textContent,'单选');
+      el.down(a);el.down(' ');el.down(b);el.up(b);el.up(a);el.up(' ');
+      assert.equal(result(),'答对了');assert.equal(attempts(),2);
+      p.dialog.close();await p.writing;
+      assert.equal(Object.values(p.stored.stats).length,2);
+      assert.equal(el.events.keyup,undefined);
+      p.onunload();
+    }
+  }
+});
+
+test('空格按住期间可反选和切换不知道，空选不交，漏选按实际作答判分',async()=>{
+  const {p,el,attempts,result}=await keyboardRound();
+  el.down(' ');el.key('2');el.key('2');el.up(' ');
+  assert.equal(attempts(),0);
+  el.down(' ');el.key('5');el.key('1');el.up(' ');
+  assert.equal(result(),'漏选了');assert.equal(attempts(),1);
+  el.key(' ');el.down(' ');el.key('1');el.key('5');el.up(' ');
+  assert.equal(result(),'记一下');assert.equal(attempts(),2);
+  p.onunload();await p.writing;
+});
+
+test('系统组合键、输入法、切窗、翻题和鼠标提交取消待交的空格，保留已选项',async()=>{
+  const {p,el,attempts,result}=await keyboardRound();
+  el.key('1');
+  for(const mod of [{ctrlKey:true},{metaKey:true},{altKey:true},{shiftKey:true},{isComposing:true},{keyCode:229},{defaultPrevented:true}]){
+    assert.equal(el.key('2',mod),false);
+    assert.equal(el.down(' ',mod),false);el.up(' ');
+    el.down(' ');el.down('Control',mod);el.up(' ');
+    el.down(' ');el.up(' ',mod);
+    assert.equal(attempts(),0);
+  }
+  el.down(' ');el.events.compositionstart();el.up(' ');
+  el.down(' ');el.events.focusout({relatedTarget:new Element()});el.up(' ');
+  el.down(' ');el.key('ArrowRight');el.key('ArrowLeft');el.up(' ');
+  el.down(' ');el.key('Tab');el.up(' ');
+  el.down(' ');el.ownerDocument.hidden=true;el.up(' ');el.ownerDocument.hidden=false;
+  assert.equal(attempts(),0);
+  assert.equal(el.querySelector('.yp-choices').children[0].attrs['aria-pressed'],'true');
+  el.down(' ');el.key('2');el.querySelector('.yp-action').click();el.up(' ');
+  assert.equal(result(),'答对了');assert.equal(attempts(),1);
+  el.down(' ');p.dialog.close();el.up(' ');p.action();await p.dialog.ready;
+  assert.equal(p.dialog.contentEl.querySelector('.yp-result').children[0].textContent,'答对了');
+  p.onunload();await p.writing;
 });

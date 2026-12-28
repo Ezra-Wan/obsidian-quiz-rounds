@@ -69,6 +69,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     draw(next);
   }
   function open(mode,id=app.bank.id,again=false){
+    cancelSpace();
     app.open(id,mode,again); hints?.mode(mode); panel=false; seq=[]; changed(true); startTimer();
   }
   function choose(index){
@@ -76,6 +77,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     app.choose(index);changed();
   }
   function flip(direction){
+    cancelSpace();
     const moving=direction===1 && app.page().kind==='live' && !!app.run.result;
     if(!app.browse(direction))return;
     inactive();
@@ -83,6 +85,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     else draw(true);
   }
   function returnToCurrent(){
+    cancelSpace();
     if(!app.home())return false;
     draw(true);
     return true;
@@ -112,10 +115,43 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     root.scrollTop+=Math.min(available,overflow);
   }
   function showKeys(on){
-    inactive(); panel=on; seq=[]; draw();
+    cancelSpace();inactive();panel=on;seq=[];draw();
+  }
+  // One Space press belongs to one view. Read the selection on release,
+  // never on a timer. Option changes redraw the view but keep the press.
+  let spaceHeld=false;
+  const heldOptions=new Set();
+  const isSpace=e=>e.key===' '||e.code==='Space';
+  const keyId=e=>e.code||e.key.toUpperCase();
+  function cancelSpace(){
+    if(!spaceHeld)return;
+    spaceHeld=false;
+    root.classList.remove('yp-space-held');
+  }
+  function loseFocus(){
+    cancelSpace();
+    heldOptions.clear();
+    inactive();
+  }
+  function focusOut(e){
+    if(e.relatedTarget&&!root.contains(e.relatedTarget))loseFocus();
+  }
+  function passThrough(e){
+    return e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229||
+      e.target.closest?.('input,select,textarea,[contenteditable]:not([contenteditable="false"]),.yp-explanation summary,.yp-note a,.yp-note button');
+  }
+  function keyup(e){
+    heldOptions.delete(keyId(e));
+    if(!spaceHeld||!isSpace(e))return;
+    cancelSpace();
+    if(disposed||panel||passThrough(e)||doc.hidden||doc.hasFocus?.()===false)return;
+    e.preventDefault();e.stopPropagation();
+    submit();
   }
   function keydown(e) {
-    if(e.metaKey||e.ctrlKey||e.altKey||e.isComposing||e.target.closest?.('input,select,textarea,[contenteditable="true"],.yp-explanation summary,.yp-note a,.yp-note button'))return;
+    if(passThrough(e)||e.key==='Tab'||e.key==='Escape'&&!panel){
+      cancelSpace();return;
+    }
     const k=e.key.length===1?e.key.toUpperCase():e.key;
     const take=()=>{e.preventDefault();e.stopPropagation()};
     if(panel) {
@@ -135,16 +171,24 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     }
     const {q,kind}=app.page();
     if(!q)return;
-    if(k===' '||e.code==='Space'){
-      if(e.target.closest?.('.yp-tools button,.yp-nav button'))return;
-      take();if(!e.repeat)submit();return;
+    if(isSpace(e)){
+      if(e.target.closest?.('.yp-tools button,.yp-nav button,.yp-away'))return;
+      take();
+      if(!e.repeat&&!spaceHeld&&!doc.hidden&&doc.hasFocus?.()!==false){
+        spaceHeld=true;
+        root.classList.add('yp-space-held');
+      }
+      return;
     }
     if(kind!=='live')return;
     const {keys,unknown}=keyset(state.layout,q.options.length);
     const i=keys.indexOf(k);
     if(i<0 && k!==unknown)return;
     take();
-    if(!e.repeat && !app.run.result)choose(i);
+    const id=keyId(e);
+    if(e.repeat||heldOptions.has(id))return;
+    heldOptions.add(id);
+    if(!app.run.result)choose(i);
   }
   function draw(reset=false) {
     const scroll=reset ? 0 : root.scrollTop;
@@ -191,7 +235,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         btn.setAttribute('aria-pressed',String(state.layout===name));
       }
       button(row,'yp-link','完成',()=>showKeys(false));
-      hint(row,'keyboard','单选可改选，多选再按取消。空格确认，← → 翻题。');
+      hint(row,'keyboard','单选可改选，多选再按取消。松开空格确认，← → 翻题。');
     }
     const line=el(root,'div','yp-line');
     const done=Math.min(round.total,round.done+Number(!!run.result && !round.extra));
@@ -285,7 +329,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         if(renderExplanation)clearExplanation=renderExplanation(note,q);
       }
       if(mode==='wrong'&&!browsing)hint(body,'retire','多次答对后，题目会自动移出错题本。');
-      else if(hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　空格确认　← → 翻题');
+      else if(hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　松开空格确认　← → 翻题');
     }
     for(const item of old.values())item.dispose();
     if(skipped)hint(body,'skipped','已跳过 '+skipped+' 项无法识别或重复的内容。');
@@ -293,16 +337,23 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     root.focus({preventScroll:true});root.scrollTop=scroll;
   }
   root.addEventListener('keydown',keydown,true);
-  doc.defaultView?.addEventListener('blur',inactive);
-  doc.addEventListener?.('visibilitychange',inactive);
+  root.addEventListener('keyup',keyup,true);
+  root.addEventListener('focusout',focusOut);
+  root.addEventListener('compositionstart',cancelSpace,true);
+  doc.defaultView?.addEventListener('blur',loseFocus);
+  doc.addEventListener?.('visibilitychange',loseFocus);
   draw(true);startTimer();
   return ()=>{disposed=true;
     clearExplanation?.();
     inactive();
     for(const item of media.values())item.dispose();
     media.clear();
-    doc.defaultView?.removeEventListener('blur',inactive);
-    doc.removeEventListener?.('visibilitychange',inactive);
+    cancelSpace();heldOptions.clear();
+    doc.defaultView?.removeEventListener('blur',loseFocus);
+    doc.removeEventListener?.('visibilitychange',loseFocus);
+    root.removeEventListener('keyup',keyup,true);
+    root.removeEventListener('focusout',focusOut);
+    root.removeEventListener('compositionstart',cancelSpace,true);
     root.removeEventListener('keydown',keydown,true);root.replaceChildren()};
 }
 module.exports={mount};

@@ -330,7 +330,10 @@ function studyView(plugin,start,cfg){
       });
     }else ui.button(footer,'sv-alt','取消',back);
     ui.button(footer,'sv-primary sv-grow mod-cta','保存分组',()=>finish(false));
-    field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();finish(false)}};
+    field.onkeydown=e=>{
+      if(e.key!=='Enter'||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.repeat)return;
+      e.preventDefault();finish(false);
+    };
     field.focus();
   }
   function wrongView(){

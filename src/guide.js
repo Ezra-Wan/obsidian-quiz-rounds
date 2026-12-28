@@ -76,7 +76,7 @@ function quizLesson(layout) {
   const question='离太阳最近的行星是？';
   return {
     quiz:true,keys,options,question,note:'行星小测',
-    steps:['打开 Learn','开始练习','选一个答案','按空格确认'],
+    steps:['打开 Learn','开始练习','选一个答案','松开空格确认'],
     alt:['点击左侧的圆形 R，打开 Learn','点击题库右侧的三角形播放键','离太阳最近的行星是？点击选项，或按 '+keys.split('').join('、'),'按空格，或点击右下角的确认答案'],
     hints:['左侧栏的圆形 R','题库名右侧的三角形','也可以按 '+keys.split('').join('、'),'还可以改选'],
     panel({rect,text,icon,fg,muted}){
@@ -146,8 +146,9 @@ function mountRoundsGuide(host,makeLesson){
     b.addEventListener('click',e=>{e.stopPropagation();fn()});
     return b;
   };
-  let lesson,step=-1,choice=-1;
+  let lesson,step=-1,choice=-1,held=false;
   function show(next,focus=true){
+    if(next!==3)held=false;
     if(next===-1||step===-1)lesson=makeLesson();
     if(next<=2)choice=-1;
     if(next===3&&lesson.quiz&&choice<0)choice=1;
@@ -225,18 +226,29 @@ function mountRoundsGuide(host,makeLesson){
     else target(249,44,34,38,alt[3],nextStep);
   }
   function choose(i){choice=i;show(3)}
+  const external=e=>e.defaultPrevented||e.isComposing||e.keyCode===229||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey;
+  root.addEventListener('compositionstart',()=>{held=false});
+  root.addEventListener('focusout',e=>{if(e.relatedTarget&&!root.contains(e.relatedTarget))held=false});
+  root.addEventListener('keyup',e=>{
+    if(!held||e.key!==' ')return;
+    held=false;
+    if(external(e)||doc.hidden||doc.hasFocus?.()===false)return;
+    e.preventDefault();e.stopPropagation();
+    if(step===3&&lesson.quiz)show(4);
+  });
   root.addEventListener('keydown',event=>{
-    if(step<0||event.isComposing||event.ctrlKey||event.metaKey||event.altKey)return;
+    if(step<0||external(event)||event.key==='Tab'){held=false;return}
     let apply;
     if(event.key==='Escape')apply=()=>show(-1);
     else if(step<4&&event.key==='ArrowLeft')apply=()=>show(step-1);
     else if(lesson.quiz&&(step===2||step===3)){
-      if(step===2&&event.key===' '&&event.target.classList.contains('rt-scene')){
-        event.preventDefault();event.stopPropagation();return;
+      if(event.key===' '&&(event.target.classList.contains('rt-scene')||event.target.classList.contains('rt-target'))){
+        event.preventDefault();event.stopPropagation();
+        if(!event.repeat)held=true;
+        return;
       }
       const i=lesson.keys.indexOf(event.key.toUpperCase());
       if(i>=0&&event.key.length===1)apply=()=>choose(i);
-      else if(step===3&&event.key===' '&&event.target.classList.contains('rt-target'))apply=()=>show(4);
     }
     if(!apply)return;
     event.preventDefault();

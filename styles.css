@@ -100,6 +100,8 @@
 .yp .yp-action {flex-shrink:0;padding:10px 19px;min-height:44px;gap:14px;border-radius:var(--yp-r);color:var(--text-on-accent,#fff);font-weight:600; font-size:15px; background:var(--yp-accent);}
 .yp .yp-action:enabled:hover {background:var(--interactive-accent-hover,#0f594e);}
 .yp .yp-action:disabled {color:var(--yp-sub); background:var(--yp-wash);}
+.yp.yp-space-held .yp-foot .yp-action:enabled,
+.yp.yp-space-held .yp-home {box-shadow:inset 0 2px 3px rgb(0 0 0 / 20%);transform:translateY(1px);}
 .yp .yp-space {padding:1px 5px;color:inherit;border-color:color-mix(in srgb,currentColor 36%,transparent);font:400 11px/1 var(--font-interface,sans-serif);box-shadow:none;height:20px; background:transparent;}
 .yp .yp-explanation {margin:18px 0 0;border-top:1px solid var(--yp-line);padding:13px 0 0;}
 .yp .yp-explanation-title {

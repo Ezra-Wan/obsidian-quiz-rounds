@@ -310,7 +310,8 @@ function studySurface(plugin,api,primary){
     ribbon.setAttribute('role','button');ribbon.tabIndex=0;
     ribbon.title=title();
     ribbon.onkeydown=e=>{
-      if((e.key==='Enter'||e.key===' ')&&!e.repeat){e.preventDefault();e.stopPropagation();activate()}
+      if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();if(!e.repeat)activate()}
     };
   }
   const appearance=pref('look')||{};
@@ -673,7 +674,7 @@ function studySurface(plugin,api,primary){
 
 // Keyboard navigation is scoped to the focused tab strip or single-choice field.
 function adjacentChoice(e,index,total,allowVertical=false){
-  if(!total||e.ctrlKey||e.altKey||e.metaKey||e.isComposing)return;
+  if(!total||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return;
   const horizontal=e.key==='ArrowLeft'||e.key==='ArrowRight';
   const vertical=allowVertical&&(e.key==='ArrowUp'||e.key==='ArrowDown');
   if(!horizontal&&!vertical&&e.key!=='Home'&&e.key!=='End')return;

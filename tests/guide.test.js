@@ -9,6 +9,7 @@ const {parseMarkdown}=require('../src/markdown');
 function example(){
   const doc={createElementNS:(_,tag)=>doc.createElement(tag),createElement:tag=>({
     tag,ownerDocument:doc,attrs:{},events:{},children:[],style:{},
+    get classList(){return {contains:name=>this.className.split(' ').includes(name)}},
     setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},appendChild(c){this.children.push(c)},
     addEventListener(k,fn){this.events[k]=fn},replaceChildren(){this.children=[]},
     focus(){doc.active=this},click(){this.events.click({stopPropagation(){}})}
@@ -22,9 +23,9 @@ function example(){
   registerQuizGuide(plugin);
   function all(n){return [n,...n.children.flatMap(all)]}
   const get=cls=>all(host).filter(n=>n.className?.split(' ').includes(cls));
-  const key=(key,mod={})=>{
+  const key=(key,mod={},type="keydown")=>{
     let handled=false;
-    host.children[0].events.keydown({key,target:doc.active,...mod,stopPropagation(){handled=true},preventDefault(){}});
+    host.children[0].events[type]({key,target:doc.active,...mod,stopPropagation(){handled=true},preventDefault(){}});
     return handled;
   };
   return {doc,host,plugin,get,key};
@@ -69,4 +70,16 @@ test('an authored guide block is displayed as plain text',()=>{
   assert.equal(host.children[0].tag,'pre');
   assert.equal(host.children[0].textContent,message);
   assert.equal(host.children[0].children.length,0);
+});
+
+test('walkthrough follows the quiz release gesture including changes while Space is held',()=>{
+  const {host,plugin,get,key}=example();
+  plugin.render('',host);
+  get('rt-tile')[2].click();
+  key(' ');key('q');key('Control',{ctrlKey:true});key(' ',{},'keyup');
+  assert.equal(get('rt-page')[0].textContent,'4 / 4');
+  key(' ');key('w');key(' ',{repeat:true});
+  assert.equal(get('rt-target')[1].attrs['aria-pressed'],'true');
+  assert.equal(get('rt-page')[0].textContent,'4 / 4');
+  key(' ',{},'keyup');assert.match(get('rt-status')[0].textContent,/答对了/);
 });

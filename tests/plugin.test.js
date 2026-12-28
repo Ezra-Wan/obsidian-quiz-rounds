@@ -1085,7 +1085,9 @@ test('选择题的显示名已更新，原安装目录和插件 ID 保持不变'
   const manifest=JSON.parse(fs.readFileSync(path.join(release,'manifest.json'),'utf8'));
   assert.equal(manifest.name,'Quiz Rounds · 刷选择题');
   assert.equal(manifest.id,'yiji-practice');
-  assert.match(manifest.description,/Obsidian 背题/);
+  assert.equal(manifest.author,'Ezra-Wan');
+  assert.match(manifest.description,/单选.*多选.*错题/);
+  assert.doesNotMatch(manifest.description,/Obsidian|Learn|[\r\n]/i);
 });
 
 test('随包的导入示例可以直接练，代码行和大题不会拆出额外的选择题',()=>{

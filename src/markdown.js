@@ -1,11 +1,11 @@
 'use strict';
-const {mediaParts}=require('./media');
+const {mediaParts,normalizeOutsideCode}=require('./media');
 const {stripNumber,legacyIdText}=require('./numbering');
 
 // The display text stays as written. Only identity matching ignores whitespace,
 // list formatting, answer changes and option order.
+const norm=normalizeOutsideCode(text=>text.normalize('NFKC').replace(/\s+/gu, ''));
 function identity(stem, options) {
-  const norm = text => text.normalize('NFKC').replace(/\s+/gu, '');
   const key = JSON.stringify([norm(stem), ...options.map(norm).sort()]);
   let a = 0x811c9dc5, b = 0x9e3779b9;
   for (let i=0; i<key.length; i++) {
@@ -26,8 +26,11 @@ const codeFence=/^(\x60{3,}|~{3,})/;
 // Mask non-content with null, not a blank line: a partial question may not
 // borrow a choice, an answer or an explanation across a structural boundary.
 const quizTag=/^<!--\s*(\/?)\s*quiz\s*-->$/i;
-function quizRegions(lines) {
-  const ranges=[],errors=[];
+function quizRegions(lines,raw) {
+  // A closed fence can supply literal content inside an explicit quiz. Leave
+  // its lines masked so no syntax inside can act as a tag, divider or answer.
+  const ranges=[],errors=[],blocks=new Map();
+  let opening=0;
   let yaml=false, fence='',comment='',marked=false,depth=0,start=0,nested=false;
   for(let i=0;i<lines.length;i++){
     const line=lines[i];
@@ -37,7 +40,15 @@ function quizRegions(lines) {
       lines[i]=null;continue;
     }
     if(fence){
-      if(line.length>=fence.length && line.split('').every(ch=>ch===fence[0]))fence='';
+      if(line.length>=fence.length && line.split('').every(ch=>ch===fence[0])){
+        if(depth===1&&!nested){
+          const quote=raw[opening].match(/^\s*(?:>[ \t]?)+/)?.[0];
+          const body=raw.slice(opening+1,i).map(s=>quote&&s.startsWith(quote)?s.slice(quote.length):s);
+          // Do not pass a language/processor name to Obsidian in explanations.
+          blocks.set(opening,{end:i,text:[fence,...body,fence].join('\n')});
+        }
+        fence='';
+      }
       lines[i]=null;continue;
     }
     if(comment){
@@ -46,7 +57,7 @@ function quizRegions(lines) {
       lines[i]=null;continue;
     }
     const code=codeFence.exec(line);
-    if(code){fence=code[1];lines[i]=null;continue}
+    if(code){opening=i;fence=code[1];lines[i]=null;continue}
     const tag=quizTag.exec(line);
     if(!tag){
       const open=line.startsWith('<!--')?'<!--':line.startsWith('%%')?'%%':'';
@@ -70,7 +81,7 @@ function quizRegions(lines) {
   if(depth&&!nested)errors.push({line:start+1,reason:'缺少 <!-- /quiz -->'});
   // Even a stray closing marker opts out of whole-note recognition.
   if(!marked)ranges.push([0,lines.length]);
-  return {ranges,marked,errors};
+  return {ranges,marked,errors,blocks};
 }
 
 // Read a complete display formula before looking for more option labels.
@@ -110,11 +121,17 @@ function startsQuestion(lines,n,end) {
   return false;
 }
 
-function readExplanation(raw,lines,start,first,end,marked) {
+function readExplanation(raw,lines,start,first,end,marked,blocks) {
   const parts=first?[first]:[];
   let i=start+1, blank=false;
   for (;i<end;i++) {
     const line=lines[i];
+    const block=blocks.get(i);
+    if(block){
+      if(blank&&parts.length)parts.push('');
+      parts.push(block.text);
+      blank=false;i=block.end;continue;
+    }
     if (line===null || divider.test(line))break;
     if (!line){blank=true;continue}
     // Separate unrelated prose after a blank line. Indented and quoted
@@ -131,6 +148,7 @@ function readExplanation(raw,lines,start,first,end,marked) {
 
 function parseMarkdown(text, path='') {
   const questions=[];
+  let dividerIssue;
   let skipped=0, stem='', idStem='', id='', options=new Map(), invalid=false, last=null, lastKey='', afterDiagram=false;
   function reset() {
     stem=''; idStem=''; id=''; options=new Map(); invalid=false; last=null; lastKey=''; afterDiagram=false;
@@ -163,29 +181,42 @@ function parseMarkdown(text, path='') {
   }
   const raw=text.replace(/^\uFEFF/,'').split(/\r\n?|\n/);
   const lines=raw.map(s=>s.trim().replace(/^(?:>\s*)+/,''));
-  const {ranges,marked,errors}=quizRegions(lines);
+  const {ranges,marked,errors,blocks}=quizRegions(lines,raw);
   for(const [start,end] of ranges){
     for(let n=start;n<end;n++){
       let line=lines[n];
-      if (line===null || divider.test(line)) {discard();continue}
+      const literal=blocks.get(n);
+      if(literal)n=literal.end;
+      if(literal&&stem)line=literal.text;
+      if (line===null || divider.test(line)) {
+        // Diagnose a cut in an unfinished question. Never guess that a real
+        // divider was meant as content and join answers across it.
+        if(marked&&line&&stem&&!dividerIssue){
+          let next=n+1;
+          while(next<end&&lines[next]==='')next++;
+          const label=choiceLine.exec(lines[next]||'')?.[1].normalize('NFKC').toUpperCase();
+          if(options.size||label==='A')dividerIssue={line:n+1,divider:line};
+        }
+        discard();continue;
+      }
       if (!line) continue;
       const answer=answerLine.exec(line);
       if (answer) {finish(answer[1]);continue}
       const explanation=explanationLine.exec(line);
       if (explanation) {
         if (last) {
-          const block=readExplanation(raw,lines,n,explanation[2],end,marked);
+          const block=readExplanation(raw,lines,n,explanation[2],end,marked,blocks);
           last.explanation=block.text;
           n=block.end;
           last=null;
         }
         continue;
       }
-      const to=endMath(lines,n,end);
+      const to=literal?n:endMath(lines,n,end);
       if(to>n){line=lines.slice(n,to+1).join('\n');n=to}
-      // A media-only line belongs to the preceding stem or last option.
+      // A literal block or media-only line belongs to the preceding stem or last option.
       // This also supports "A." followed by just an image or a formula.
-      if((stem||lastKey)&&mediaLine(line)){
+      if((stem||lastKey)&&(literal||mediaLine(line))){
         if(lastKey)options.set(lastKey,appendLine(options.get(lastKey),line));
         else {
           stem=appendLine(stem,line);
@@ -225,6 +256,6 @@ function parseMarkdown(text, path='') {
     discard();
   }
   if(errors.length)return {questions,skipped:skipped+errors.length,markerErrors:errors};
-  return {questions, skipped};
+  return {questions,skipped,...(dividerIssue?{dividerIssue}:{})};
 }
 module.exports={parseMarkdown};

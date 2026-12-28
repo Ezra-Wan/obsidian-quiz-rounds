@@ -477,6 +477,7 @@ function studyView(plugin,start,cfg){
     if(old!==single&&page!=='edit'&&page!=='resolve')render();
   });
   area=joinStudyArea(plugin,api,{
+    importRules:()=>({includes:path=>plugin.inScope(path)}),
     id:'quiz',order:1,name:(t=zh=>zh)=>t('选择题','Quiz'),visible:()=>visible,toggle,mount,preferences,livePreferences:true
   });
   plugin.addCommand({id:'toggle-study-view',name:'切换学习面板',callback:toggle});

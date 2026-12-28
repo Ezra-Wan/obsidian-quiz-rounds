@@ -18,7 +18,41 @@ function imageToken(raw,wiki,alt,target) {
     width:Number(size?.[1])||0,height:Number(size?.[2])||0};
 }
 
+// parseMarkdown stores literal blocks with matching, unlabelled fences.
+// Tokenize the surrounding prose independently so even a pair of dollar
+// signs cannot cause code between them to be evaluated as a formula.
+const literalFence=/^(\x60{3,}|~{3,})\n([\s\S]*?)^\1$/gm;
+// Keep whitespace and punctuation inside programs significant for IDs,
+// duplicate detection and matching a shuffled answer to its source.
+function normalizeOutsideCode(format){
+  return text=>{
+    if(!text.includes('\n'))return format(text);
+    let from=0;
+    const parts=[];
+    for(const m of text.matchAll(literalFence)){
+      parts.push(format(text.slice(from,m.index)),m[2]);
+      from=m.index+m[0].length;
+    }
+    if(!from)return format(text);
+    parts.push(format(text.slice(from)));
+    return '\0'+JSON.stringify(parts);
+  };
+}
+
 function mediaParts(text) {
+  const parts=[];
+  let from=0;
+  for(const m of text.matchAll(literalFence)){
+    if(m.index>from)parts.push(...proseParts(text.slice(from,m.index)));
+    parts.push({type:'code',raw:m[0],text:m[2].replace(/\n$/,''),display:true});
+    from=m.index+m[0].length;
+  }
+  if(!from)return proseParts(text);
+  if(from<text.length)parts.push(...proseParts(text.slice(from)));
+  return parts;
+}
+
+function proseParts(text) {
   const parts=[];
   let from=0;
   for(const m of text.matchAll(tokens)){
@@ -65,7 +99,7 @@ function createMediaRenderer(app,api){
     return mathReady;
   }
   return function renderMedia(host,text,source){
-    if(!text.includes('$')&&!text.includes('!['))return null;
+    if(!text.includes('$')&&!text.includes('![')&&!text.includes('\x60\x60\x60')&&!text.includes('~~~'))return null;
     const parts=mediaParts(text);
     if(!parts.some(p=>p.type!=='text'))return null;
     const doc=host.ownerDocument,jobs=[],cleanup=[];
@@ -80,6 +114,11 @@ function createMediaRenderer(app,api){
         if(parts[i-1]?.display)plain=plain.replace(/^[ \t]*\r?\n/,'');
         if(parts[i+1]?.display)plain=plain.replace(/\r?\n[ \t]*$/,'');
         node.textContent=plain;
+        continue;
+      }
+      if(part.type==='code'){
+        node.className='yp-literal';
+        node.textContent=part.text;
         continue;
       }
       if(part.type==='math'){
@@ -133,4 +172,4 @@ function createMediaRenderer(app,api){
   };
 }
 
-module.exports={mediaParts,resolveImage,createMediaRenderer};
+module.exports={mediaParts,resolveImage,createMediaRenderer,normalizeOutsideCode};

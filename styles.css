@@ -67,6 +67,7 @@
 .yp .yp-math {font-weight:400;letter-spacing:normal;white-space:normal;max-width:100%;display:inline-block;vertical-align:middle;overflow-x:auto;overflow-y:hidden;}
 .yp .yp-math mjx-container {pointer-events:none;}
 .yp .yp-math.yp-display {display:block;}
+.yp .yp-literal {display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:normal .94em/1.5 var(--font-monospace,monospace);text-align:left;tab-size:4;}
 .yp .yp-display mjx-container[display="true"] {margin:.45em 0;}
 .yp .yp-option .yp-display mjx-container[display="true"] {text-align:left;margin:.15em 0;}
 .yp .yp-choice:disabled:hover,.yp .yp-forget:disabled:hover {background-color:transparent;}

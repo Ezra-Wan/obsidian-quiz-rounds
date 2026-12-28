@@ -362,6 +362,10 @@ if(process.env.RECALL_ROUNDS_ENTRY){
   });
   for(const first of ['quiz','recall'])test('先加载 '+first+' 时图标、窗格、设置均只有一个，卸载后另一插件接管',async()=>{
     const lab=studyWorkspace(icons.api),otherVault=studyWorkspace(icons.api);
+    const copied=[];
+    lab.w.containerEl=new Element();
+    lab.w.containerEl.ownerDocument.defaultView={...fakeWindow,navigator:{clipboard:{writeText:async text=>copied.push(text)}}};
+    const copyCommands=()=>[...lab.palette.values()].filter(c=>c.id==='copy-ai-import');
     const note=lab.addNote('题库/示例.md','判断？\nA 对\nB 错\n答案：A');
     const peer=lab.wire(new mod.exports(),'xigai-mirror');
     const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
@@ -380,6 +384,17 @@ if(process.env.RECALL_ROUNDS_ENTRY){
       assert.equal(hits.length,1);return hits[0];
     };
     assert.equal(learn().name,'Learn · 打开学习面板');
+    assert.equal(copyCommands().length,1);
+    await copyCommands()[0].callback();
+    assert.match(copied[0],/<!-- quiz -->/);
+    assert.match(copied[0],/### /);
+    assert.doesNotMatch(copied[0],/随手背|示例\.md|q1/);
+    peer.s.options.matching={levels:[],prefixes:['背：']};
+    peer.s.options.autoGroup=0;
+    await copyCommands()[0].callback();
+    assert.match(copied[1],/背：/);
+    assert.match(copied[1],/加入背诵组/);
+    assert.doesNotMatch(copied[1],/### /);
     const original=learn();
     assert.equal(lab.find('sv-title').textContent,'Quiz & Recall');
     assert.equal(lab.panes[0].view.getDisplayText(),'Quiz & Recall');
@@ -417,6 +432,10 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(quiz.writes.length,0);assert.deepEqual(peer.s.marks,{q1:2});
     const [owner,other]=first==='quiz'?[quiz,peer]:[peer,quiz];
     owner.onunload();await nextUpdate();
+    assert.equal(copyCommands().length,1);
+    await copyCommands()[0].callback();
+    assert.equal(copied[2].includes('<!-- quiz -->'),first==='recall');
+    assert.equal(copied[2].includes('背：'),first==='quiz');
     assert.notEqual(learn(),original);
     assert.equal(lab.find('sv-title').textContent,first==='quiz'?'Recall':'Quiz');
     assert.equal(lab.ribbons[0].icon,'rounds-learn-mark');
@@ -428,7 +447,7 @@ if(process.env.RECALL_ROUNDS_ENTRY){
     assert.equal(lab.find(first==='quiz'?'sv-quiz':'sv-recall'),undefined);
     lab.ribbons[0].click();await nextUpdate();
     assert.equal(lab.panes.length,0);assert.deepEqual(changes,[false,true,false]);
-    other.onunload();assert.equal(lab.ribbons.length,0);
+    other.onunload();assert.equal(lab.ribbons.length,0);assert.equal(copyCommands().length,0);
     assert.equal(icons.marks.size,1);
     isolated.onunload();assert.equal(icons.marks.size,0);
     assert.ok(![...lab.palette.values()].some(c=>/learn/i.test(c.name)));
@@ -976,4 +995,48 @@ test('选择题的显示名已更新，原安装目录和插件 ID 保持不变'
   assert.equal(manifest.name,'Quiz Rounds · 刷选择题');
   assert.equal(manifest.id,'yiji-practice');
   assert.match(manifest.description,/Obsidian 背题/);
+});
+
+test('随包的导入示例可以直接练，代码行和大题不会拆出额外的选择题',()=>{
+  const skill=fs.readFileSync(path.join(release,'SKILL.md'),'utf8').replaceAll('\r\n','\n');
+  assert.equal(skill,fs.readFileSync(path.join(__dirname,'../SKILL.md'),'utf8').replaceAll('\r\n','\n'));
+  const source=skill.match(/\x60{4}markdown\n([\s\S]*?)\n\x60{4}/)[1];
+  const {questions,skipped}=require('../src/markdown').parseMarkdown(source);
+  assert.equal(skipped,0);
+  assert.equal(questions.length,2);
+  assert.equal(questions[0].options[0],'---');
+  assert.deepEqual(questions.map(q=>q.correct),[[0],[0,2]]);
+  assert.match(questions[1].stem,/\n---\n\*\*\*\n/);
+});
+
+test('提示词按需复制，遵守范围和同名冲突，剪贴板失败时提供替代办法',async()=>{
+  const notices=[],lab=studyWorkspace({Notice:class{constructor(msg){notices.push(msg)}}});
+  const copied=[],doc=new Element();
+  lab.w.containerEl=doc;
+  const clipboard={writeText:async txt=>copied.push(txt)};
+  doc.ownerDocument.defaultView={...fakeWindow,navigator:{clipboard}};
+  lab.addNote('题库/私人日记.md','绝不能复制这道题\nA. 甲\nB. 乙\n答案：B');
+  const plugin=await lab.start();
+  const tab=lab.tabs[0];tab.display();
+  const control=tab.containerEl.querySelector('.sv-copy-import');
+  assert.equal(control.textContent,'复制 AI 题库导入提示词');
+  assert.equal(copied.length,0);
+  const writes=plugin.writes.length;
+  control.click();await nextUpdate();
+  assert.match(copied[0],/题库\/导入\.md/);
+  assert.match(copied[0],/<!-- quiz -->/);
+  assert.doesNotMatch(copied[0],/背诵|私人日记|绝不能复制|data\.json/);
+  assert.match(notices.at(-1),/原文件/);
+  plugin.rules['题库']=false;
+  await plugin.commands['copy-ai-import']();
+  assert.match(copied[1],/导入\.题库\.md/);
+  lab.app.vault.getAbstractFileByPath=f=>f==='导入.题库.md'?{}:null;
+  await plugin.commands['copy-ai-import']();
+  assert.match(copied[2],/加入学习范围/);
+  assert.doesNotMatch(copied[2],/导入\.题库\.md/);
+  clipboard.writeText=async()=>{throw Error('unavailable')};
+  await plugin.commands['copy-ai-import']();
+  assert.match(notices.at(-1),/SKILL\.md/);
+  assert.equal(plugin.writes.length,writes);
+  plugin.onunload();
 });

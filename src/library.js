@@ -59,6 +59,10 @@ function makeLibrary(vault, storage, onWarning=()=>{}, rules={}) {
       skipped+=parsed.skipped;
       const issue=parsed.markerErrors?.[0];
       if(issue&&!markerWarning)markerWarning=path+' 第 '+issue.line+' 行，'+issue.reason+'。已跳过不完整的区域。';
+      if(parsed.dividerIssue&&!markerWarning){
+        const {line,divider}=parsed.dividerIssue;
+        markerWarning=path+' 第 '+line+' 行的 '+divider+' 前有未完成的题。题内分隔线请放进代码块。';
+      }
       // An automatic question id deliberately survives answer corrections.
       // Keep contradictory copies so the learner can choose the source.
       const seen=new Map(),questions=[];

@@ -2,7 +2,8 @@
 const {active}=require('./engine');
 const {stripNumber}=require('./numbering');
 const unique=xs=>Array.from(new Set(xs));
-const normalize=s=>s.normalize('NFC').trim().replace(/[ \t]+/g,' ');
+const {normalizeOutsideCode}=require('./media');
+const normalize=normalizeOutsideCode(s=>s.normalize('NFC').trim().replace(/[ \t]+/g,' '));
 // A comparison key is never a progress id. Keep the original question in
 // the source note, the exercise, snapshots and the answer-source picker.
 const signature=(q)=>JSON.stringify([normalize(stripNumber(q.stem)),q.options.map(normalize).sort()]);

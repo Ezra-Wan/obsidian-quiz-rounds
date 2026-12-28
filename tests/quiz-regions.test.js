@@ -122,3 +122,84 @@ test('混排笔记中题干可用三级标题或 Q 前缀，选择题区外保�
   const text=['### 简答题',block(item('### 带标题的选择题'),'---',item('Q：普通选择题')),'Q: 另一道简答'].join('\n');
   assert.deepEqual(select(text),['带标题的选择题','普通选择题']);
 });
+
+test('只有独占一行且在代码外的分隔线才分题，行内横线、选项和原题标识不变',()=>{
+  const item='哪一项是 --- ？\nA. ---\nB. --\n答案：A';
+  const legacy=parseMarkdown(item).questions[0];
+  assert.deepEqual(legacy.options,['---','--']);
+  const parsed=parseMarkdown(block('Q：'+item,'---','Q：---','A. A','B. B','答案：B'));
+  assert.deepEqual(parsed.questions[0],legacy);
+  assert.equal(parsed.questions[1].stem,'---');
+  assert.equal(parsed.skipped,0);
+  for(const divider of ['---','----','***','___']){
+    assert.equal(parseMarkdown(block('题目','A. 是',divider,'B. 否','答案：B')).questions.length,0);
+  }
+});
+
+test('题干、选项与解析中的围栏保留字面量，代码不参与分题、判分或图片公式渲染',()=>{
+  const {mediaParts,createMediaRenderer}=require('../src/media');
+  for(const f of ['\x60\x60\x60','~~~~']){
+    const data=['  print("$x$")','---','A. 伪选项','答案：Z','解析：忽略',start,end,'![[test.png]]','<img src=x>','***','___'];
+    const code=[f+'js',...data,f+f[0]].join('\n');
+    const text=block('Q：下列程序',code,'输出是什么？','A.',code,'B. ---','答案：AB','解析：看示例',code,'结束','---',item('下一题'));
+    const {questions,skipped}=parseMarkdown(text.replaceAll('\n','\r\n'));
+    assert.equal(skipped,0);
+    assert.equal(questions.length,2);
+    const [q,next]=questions;
+    assert.equal(next.stem,'下一题');
+    const raw=[f,...data,f].join('\n');
+    assert.equal(q.stem,'下列程序\n'+raw+'\n输出是什么？');
+    assert.deepEqual(q.options,[raw,'---']);
+    assert.deepEqual(q.correct,[0,1]);
+    assert.equal(q.explanation,'看示例\n'+raw+'\n结束');
+    const parts=mediaParts(q.stem+'\n$x$');
+    assert.deepEqual(parts.map(p=>p.type),['text','code','text','math']);
+    assert.equal(parts[1].text,data.join('\n'));
+    const nodes=[];
+    const host={ownerDocument:{createElement:()=>({})},replaceChildren(){},appendChild(n){nodes.push(n)}};
+    createMediaRenderer({},{})(host,q.options[0],'题库/代码.md');
+    assert.deepEqual(nodes,[{className:'yp-literal',textContent:data.join('\n')}]);
+  }
+});
+
+test('无标记代码示例、孤立围栏和缺少闭合围栏均不会成为题目',()=>{
+  const code='~~~\n---\n'+item('代码')+'\n~~~';
+  const sample='题干\n'+code+'\nA. 甲\nB. 乙\n答案：B';
+  assert.deepEqual(select(sample),[]);
+  assert.deepEqual(select(block(code)),[]);
+  assert.deepEqual(select(block('Q：题干','~~~','---','A. 甲','B. 乙','答案：B')),[]);
+  assert.equal(select(block(sample)).length,1);
+});
+
+test('缩进不同的代码题各有独立记录，围栏长度与普通文本多余空格不生成新题',async()=>{
+  const {signature,answerKey}=require('../src/collections');
+  const sample=(indent,f='~~~',stem='看 程序')=>[
+    'Q：'+stem,f,'if a:','    print(a)',indent+'return',f,'A. 对','B. 错','答案：A'
+  ].join('\n');
+  const note=block(sample('    '),'---',sample(''),'---',sample('    ','~~~~','看  程序'));
+  const {questions:[a,b,c]}=parseMarkdown(note);
+  assert.notEqual(a.id,b.id);
+  assert.notEqual(signature(a),signature(b));
+  assert.equal(a.id,c.id);
+  assert.equal(signature(a),signature(c));
+  assert.notEqual(answerKey({...a,options:[a.stem]}),answerKey({...a,options:[b.stem]}));
+  const vault={getMarkdownFiles:()=>[{path:'题库/程序.md'}],cachedRead:async()=>note};
+  const result=await makeLibrary(vault).all();
+  assert.equal(result.banks[0].questions.length,2);
+  assert.equal(result.skipped,1);
+});
+
+test('误把横线写在题中会指出行号，不跨行拼题，修复后提示消失',async()=>{
+  const rows=['Q：哪种符号？','---','A. 是','B. 否','答案：B','---',item('下一题')];
+  const input=()=>block(...rows);
+  const vault={getMarkdownFiles:()=>[{path:'题库/原题.md'}],cachedRead:async()=>input()};
+  const library=makeLibrary(vault);
+  const broken=await library.all();
+  assert.match(broken.markerWarning,/原题\.md 第 3 行.*代码块/);
+  assert.deepEqual(broken.banks[0].questions.map(q=>q.stem),['下一题']);
+  rows.splice(1,1,'~~~','---','~~~');
+  const fixed=await library.all();
+  assert.equal(fixed.markerWarning,undefined);
+  assert.equal(fixed.banks[0].questions.length,2);
+  assert.equal(parseMarkdown(block('### 第一章','---','Q：'+item('题目'))).dividerIssue,undefined);
+});

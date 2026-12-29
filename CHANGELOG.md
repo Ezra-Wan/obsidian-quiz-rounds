@@ -1,5 +1,10 @@
 # Quiz Rounds 更新日志
 
+## 停止独立维护
+
+- 选择题功能已通过 [Recall Rounds PR #2](https://github.com/Ezra-Wan/obsidian-recall-rounds/pull/2) 合入 Recall 的 `develop`。后续开发、修复和问题反馈统一转到 [Recall Rounds](https://github.com/Ezra-Wan/obsidian-recall-rounds/blob/develop/README.zh-CN.md)。
+- Quiz 0.3.0 为最后一个独立正式版。本次只更新说明，不发布新版本。迁移时先停用并保留旧插件目录，按[升级说明](README.md#保留已有进度)核对记录。
+
 ## 0.3.0
 
 ### Learn 和选择题组

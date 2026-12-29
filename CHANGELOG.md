@@ -2,8 +2,8 @@
 
 ## 停止独立维护
 
-- 选择题功能已通过 [Recall Rounds PR #2](https://github.com/Ezra-Wan/obsidian-recall-rounds/pull/2) 合入 Recall 的 `develop`。后续开发、修复和问题反馈统一转到 [Recall Rounds](https://github.com/Ezra-Wan/obsidian-recall-rounds/blob/develop/README.zh-CN.md)。
-- Quiz 0.3.0 为最后一个独立正式版。本次只更新说明，不发布新版本。迁移时先停用并保留旧插件目录，按[升级说明](README.md#保留已有进度)核对记录。
+- 选择题功能已通过 [PR #2](https://github.com/Ezra-Wan/obsidian-rondino/pull/2) 并入 [Rondino 开发版](https://github.com/Ezra-Wan/obsidian-rondino/blob/develop/README.zh-CN.md)。后续更新和[问题反馈](https://github.com/Ezra-Wan/obsidian-rondino/issues)已转到新仓库。
+- Quiz Rounds 0.3.0 是最后一个独立正式版。Recall Rounds 3.4.0 仅支持大题背诵。升级到 Rondino 前请停用并保留旧插件目录，按[升级说明](README.md#保留已有进度)核对记录。
 
 ## 0.3.0
 
@@ -31,7 +31,7 @@
 - 可以翻看已经作答的题或提前查看后面的题。回到当前题时保留未提交的选项。
 - 单纯追加题目时，原来的练习顺序和草稿保留。修复跨格式合并、文件改名和读取重试时可能丢失当前轮次或引用错误记录的问题。
 
-**升级**　继续使用 `.obsidian/plugins/yiji-practice/`。只替换安装文件，保留原目录中的记录和设置。[安装与升级](README.md#安装与升级)
+**升级**　继续使用 `.obsidian/plugins/yiji-practice/`。只替换安装文件，保留原目录中的记录和设置。[0.3.0 安装与升级](https://github.com/Ezra-Wan/obsidian-quiz-rounds/blob/15fb71c4e095a5a10d978b0f8f37091be504c16f/README.md#安装与升级)
 
 ## 0.2.0 本地初版（DEV-04）
 

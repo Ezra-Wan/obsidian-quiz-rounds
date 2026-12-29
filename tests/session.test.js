@@ -116,3 +116,40 @@ test('结算或交卷后追加题目只补剩下的题，不会重复记分',()=
     assert.deepEqual(next.state.stats,p.state.stats);
   }
 });
+
+test('答题顺序和错题范围互相独立，旧错题草稿和各顺序草稿均可恢复',()=>{
+  const a=practice(banks);
+  a.choose(-1);a.confirm();a.confirm();a.choose(1);
+  a.open(a.bank.id,'wrong');a.choose(0);
+  const saved=structuredClone(a.state);
+  delete saved.order;
+  const p=practice(banks,saved);
+  assert.equal(p.order,'order');
+  assert.deepEqual(p.page().selected,[0]);
+  assert.equal(p.changeOrder('wrong'),false);
+  assert.equal(p.changeOrder('random'),true);
+  assert.equal(p.mode,'wrong');
+  assert.equal(p.order,'random');
+  assert.deepEqual(p.run.round.queue,['sample-0']);
+  p.choose(1);
+  p.toggleWrong();
+  assert.equal(p.mode,'random');
+  p.changeOrder('order');
+  assert.deepEqual(p.page().selected,[1]);
+  p.toggleWrong();assert.deepEqual(p.page().selected,[0]);
+  p.changeOrder('mix');assert.equal(p.mode,'wrong');assert.equal(p.order,'mix');
+  const q=practice(banks,structuredClone(p.state));
+  assert.equal(q.mode,'wrong');assert.equal(q.order,'mix');
+  q.changeOrder('random');assert.deepEqual(q.page().selected,[1]);
+  assert.equal(q.state.stats['sample-0'].attempts,1);
+});
+test('混合练错题时只从仍在错题本的题中穿插，错题归零后可直接返回原来的草稿',()=>{
+  const a=practice(banks);
+  a.choose(1);a.confirm();a.confirm();a.choose(-1);a.confirm();a.confirm();
+  a.changeOrder('mix');a.choose(0);
+  a.toggleWrong();assert.deepEqual(a.run.round.queue,['sample-1']);
+  assert.equal(a.run.round.reviewOrder,'mix');
+  for(const id of a.run.round.queue)a.state.stats[id].streak=999;
+  a.open(a.bank.id,'wrong',true);assert.equal(a.current(),undefined);
+  a.toggleWrong();assert.equal(a.mode,'mix');assert.deepEqual(a.page().selected,[0]);
+});

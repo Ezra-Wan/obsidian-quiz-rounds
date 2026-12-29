@@ -294,3 +294,17 @@ test('混合模式持续积压时，连续三次插错题后给已到期的正�
   }
   assert.deepEqual(slots, [[6,true],[12,true],[18,true],[24,false],[30,true]]);
 });
+
+test('错题混合只重复仍未移出的题，已移出和普通题不参与穿插',()=>{
+  const stats=Object.fromEntries(Array.from({length:30},(_,i)=>['q'+i,{errors:1,streak:i<24?0:4,goal:3}]));
+  const ids=Object.keys(stats);
+  const r=createRound(ids,'wrong',stats,()=>0.1,'mix');
+  assert.equal(r.total,24);
+  const retired=r.current;stats[retired].streak=3;
+  let count=0,inserts=0;
+  while(r.current!==null&&count++<90){
+    if(r.extra){inserts++;assert.notEqual(r.current,retired);assert.ok(Number(r.current.slice(1))<24)}
+    advance(r,stats,()=>0.1);
+  }
+  assert.ok(inserts>0&&count<90);
+});

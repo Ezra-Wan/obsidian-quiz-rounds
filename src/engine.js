@@ -60,12 +60,13 @@ function initSchedule(round, rng) {
   delete round.untilReview;
 }
 
-function createRound(ids, mode, stats = {}, rng = Math.random) {
+function createRound(ids, mode, stats = {}, rng = Math.random, reviewOrder = 'order') {
   let queue = [...new Set(ids)];
   const review = mode === 'wrong' || mode === 'history';
   if (mode === 'wrong') queue = queue.filter(id => active(stats[id]));
   if (mode === 'history') queue = queue.filter(id => stats[id]?.errors > 0);
-  if (mode === 'random' || mode === 'mix') {
+  const order = mode === 'wrong' ? reviewOrder : mode;
+  if (order === 'random' || order === 'mix') {
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       [queue[i], queue[j]] = [queue[j], queue[i]];
@@ -75,7 +76,8 @@ function createRound(ids, mode, stats = {}, rng = Math.random) {
     mode, queue, done: 0, total: queue.length, current: queue[0] ?? null,
     extra: false, recent: [],
   };
-  if (!review) initSchedule(round, rng);
+  if (mode === 'wrong' && order !== 'order') round.reviewOrder = order;
+  if (!review || round.reviewOrder === 'mix') initSchedule(round, rng);
   return round;
 }
 
@@ -111,7 +113,7 @@ function chooseExtra(round, stats, rng, nowMs) {
     const overnight = Number.isFinite(entry.lastAt) && nowMs - entry.lastAt >= DAY;
     if (!overnight && (round.turns < cooldown(total) || recent.includes(id))) continue;
     if (active(entry)) wrong.push(id);
-    else if (canMix && entry.streak > 0) {
+    else if (round.mode !== 'wrong' && canMix && entry.streak > 0) {
       if (entry.slow) slow.push(id);
       else if (entry.errors > 0) past.push(id);
       else ordinary.push(id);
@@ -146,7 +148,8 @@ function chooseExtra(round, stats, rng, nowMs) {
 // The main queue is immutable. An insert never moves its cursor.
 function advance(round, stats = {}, rng = Math.random, nowMs = Date.now()) {
   if (round.current === null) return round;
-  const review = round.mode === 'wrong' || round.mode === 'history';
+  // Mixed review repeats only still-active errors from the filtered queue.
+  const review = (round.mode === 'wrong' && round.reviewOrder !== 'mix') || round.mode === 'history';
   if (!review) {
     if (!Number.isInteger(round.turns)) initSchedule(round, rng);
     round.turns++;

@@ -10,6 +10,7 @@ const layouts = {
   ASDF: 'ASDFG',
 };
 const modes = {order:'顺序', random:'随机', mix:'混合', wrong:'错题本', history:'旧账'};
+const orders = ['order','random','mix'];
 const code = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','B','A','B','A'];
 function keyset(layout, n) {
   const row = Object.hasOwn(layouts,layout) ? layouts[layout] : layouts['1234'];
@@ -51,7 +52,7 @@ function practice(banks, data) {
   // Negative offsets address submitted attempts. Positive offsets look ahead
   // in the main queue. This cursor is local, never part of the saved round.
   let offset=0;
-  function open(id, wanted, restart=false) {
+  function open(id, wanted, restart=false, order=state.order) {
     offset=0;
     bank = bankMap.get(id) || banks[0];
     byId = new Map(bank.questions.map(q=>[q.id,q]));
@@ -59,8 +60,13 @@ function practice(banks, data) {
     mode = Object.hasOwn(modes,wanted) ? wanted : 'order';
     state.bank=bank.id;
     // History is intentionally a transient view, never the default on reopen.
-    if(mode!=='history') state.mode=mode;
-    const slot = bank.id + '/' + mode;
+    if(mode!=='history'){
+      state.mode=mode;
+      state.order=orders.includes(mode)?mode:orders.includes(order)?order:'order';
+    }
+    // Keep the original /wrong slot for existing sequential reviews.
+    const suffix=mode==='wrong'&&state.order!=='order'?'-' + state.order:'';
+    const slot = bank.id + '/' + mode + suffix;
     const saved=state.sessions[slot];
     let previous=restart?saved:resumeMerged(saved,byId,bank.merge);
     if(previous!==saved){
@@ -81,7 +87,7 @@ function practice(banks, data) {
       ids.some(k=>eligible(k) && !queue.includes(k)));
     resumed=!restart && valid && !outdated;
     if (!resumed) {
-      run={round:createRound(ids,mode,state.stats),selected:[],unknown:false,result:null,correct:0,seen:0};
+      run={round:createRound(ids,mode,state.stats,Math.random,state.order),selected:[],unknown:false,result:null,correct:0,seen:0};
       state.sessions[slot]=run;
     } else {
       run=previous;
@@ -186,9 +192,19 @@ function practice(banks, data) {
     if(run.result==='correct') run.correct++;
     return true;
   }
-  return {state,open,current,choose,confirm,page,browse,home,
+  function changeOrder(order){
+    if(!orders.includes(order)||mode==='history'||order===state.order)return false;
+    open(bank.id,mode==='wrong'?'wrong':order,false,order);
+    return true;
+  }
+  function toggleWrong(){
+    open(bank.id,mode==='wrong'?state.order:'wrong');
+    return true;
+  }
+  return {state,open,current,choose,confirm,page,browse,home,changeOrder,toggleWrong,
+    get order(){return state.order||'order'},
     get resumed(){return resumed},get bank(){return bank}, get mode(){return mode},get run(){return run},
     get wrong(){return bank.questions.filter(q=>active(state.stats[q.id])).length}
   };
 }
-module.exports={practice,layouts,modes,keyset,secret};
+module.exports={practice,layouts,modes,orders,keyset,secret};

@@ -5,15 +5,17 @@ const {observe}=require('./latency');
 const {resumeMerged}=require('./round-merge');
 const {answerOrder}=require('./question-text');
 const layouts = {
-  '1234': '1234567890',
-  QWER: 'QWERTYUIOP',
-  ASDF: 'ASDFGHJKL;',
+  '1234': '12345',
+  QWER: 'QWERT',
+  ASDF: 'ASDFG',
 };
 const modes = {order:'顺序', random:'随机', mix:'混合', wrong:'错题本', history:'旧账'};
 const code = ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','B','A','B','A'];
 function keyset(layout, n) {
-  const row = layouts[layout] || layouts['1234'];
-  return {keys: row.slice(0,n), unknown:row[Math.max(n,4)] || '/'};
+  const row = Object.hasOwn(layouts,layout) ? layouts[layout] : layouts['1234'];
+  // The fifth key means "unknown" only when there is no fifth choice.
+  // Never shift that action onto a key one might press for a later option.
+  return {keys:row.slice(0,n), unknown:n<row.length?row.at(-1):null};
 }
 function secret(buffer, key) {
   const seq = [...buffer, key].slice(-code.length);

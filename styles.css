@@ -37,7 +37,7 @@
 .yp .yp-select { font-size:14px; max-width:100%; padding:5px 4px; text-overflow:ellipsis; appearance:auto; white-space:nowrap; }
 .yp .yp-select option {background:var(--yp-bg);color:var(--yp-fg);}
 .yp .yp-bank .yp-select {margin-left:-5px;}
-.yp .yp-keys {font:500 12px/1.5 var(--font-monospace,Consolas,monospace);padding:5px 7px; gap:6px;}
+.yp .yp-keys {width:32px;height:32px;padding:0;color:var(--yp-sub);}
 .yp .yp-key-icon {display:grid;grid-template-columns:repeat(3,3px);gap:1.5px;padding:2px; border:1px solid currentColor;border-radius:3px;}
 .yp .yp-key-icon i {display:block; height:1.5px;background:currentColor;border-radius:1px;}
 .yp .yp-key-icon i:last-child {grid-column:1/4;}
@@ -75,9 +75,7 @@
   color:color-mix(in srgb,var(--yp-fg) 65%,var(--yp-sub));
   border-color:color-mix(in srgb,var(--yp-line) 55%,transparent);
 }
-.yp .is-browsing .yp-choice:not(.is-right,.is-miss) .yp-key,
-.yp .yp-forget:disabled .yp-key {border-color:transparent;background:transparent;box-shadow:none;}
-.yp .yp-key,.yp .yp-space {display:inline-grid;place-items:center;padding:0; font:500 14px/1.2 var(--font-monospace,Consolas,monospace);font-variant-numeric:tabular-nums;min-width:27px; height:26px; border:1px solid var(--yp-line);border-radius:5px;box-shadow:0 1px 0 var(--yp-line);color:var(--yp-sub);background:var(--yp-wash);}
+.yp .yp-letter {flex:0 0 1.2em;text-align:center;font:600 0.95em/1.3 var(--font-interface,sans-serif);color:var(--mark,var(--yp-sub));}
 .yp .yp-mark {font-size:14px; font-weight:600; color:var(--mark);}
 .yp .yp-choice.is-picked, .yp .yp-forget[aria-pressed=true] {--mark:var(--yp-accent);}
 .yp .yp-choice.is-right {--mark:var(--yp-yes);}
@@ -85,10 +83,7 @@
 .yp .yp-choice:is(.is-picked,.is-right,.is-miss),.yp .yp-forget[aria-pressed=true] {
   border-color:var(--mark); background:color-mix(in srgb,var(--mark) 7%,var(--yp-bg));
 }
-.yp .yp-choice:is(.is-picked,.is-right,.is-miss) .yp-key,.yp .yp-forget[aria-pressed=true] .yp-key {
-  background:var(--mark);color:var(--text-on-accent,#fff);border-color:transparent;box-shadow:none;
-}
-.yp .yp-foot {display:flex;align-items:center;gap:10px; justify-content:space-between; margin-top:28px;}
+.yp .yp-foot {display:flex;align-items:center;gap:10px;justify-content:space-between;margin-top:28px;scroll-margin-block:16px;}
 .yp .yp-forget,.yp .yp-link {min-height:40px;padding:7px 10px;border:1px solid transparent;color:var(--yp-sub);font-size:14px;}
 .yp .yp-forget {margin-left:-7px;}
 .yp .yp-link {color:var(--yp-accent);}
@@ -102,7 +97,6 @@
 .yp .yp-action:disabled {color:var(--yp-sub); background:var(--yp-wash);}
 .yp.yp-space-held .yp-foot .yp-action:enabled,
 .yp.yp-space-held .yp-home {box-shadow:inset 0 2px 3px rgb(0 0 0 / 20%);transform:translateY(1px);}
-.yp .yp-space {padding:1px 5px;color:inherit;border-color:color-mix(in srgb,currentColor 36%,transparent);font:400 11px/1 var(--font-interface,sans-serif);box-shadow:none;height:20px; background:transparent;}
 .yp .yp-explanation {margin:18px 0 0;border-top:1px solid var(--yp-line);padding:13px 0 0;}
 .yp .yp-explanation-title {
   display:flex;align-items:center;gap:8px;width:fit-content;cursor:pointer;list-style:none;
@@ -133,8 +127,6 @@
 @container (max-width:500px) {
   .yp .yp-tools {padding-top:14px;padding-bottom:14px;gap:4px;font-size:13px;}
   .yp .yp-select {font-size:13px;}
-  .yp .yp-keys {padding:4px;}
-  .yp .yp-key-icon {display:none;}
   .yp .yp-body {padding-top:24px;padding-bottom:25px;}
   .yp .yp-stem {margin-bottom:20px;}
   .yp .yp-choice {padding:11px 12px;min-height:50px;gap:12px;font-size:15px;}
@@ -144,7 +136,6 @@
   .yp .yp-result:not(:only-child) {flex-direction:column;gap:0;}
 }
 @container (max-width:360px) {
-  .yp .yp-space {display:none;}
   .yp .yp-bank {font-size:12px;}
   .yp .yp-preset {padding:5px 7px;}
 }
@@ -945,7 +936,6 @@ body.is-mobile .sv-prefs :is(.sv-color,.sv-pref-choices button,.sv-pref-tabs but
 body.is-mobile .modal.yp-modal{max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px)}
 body.is-mobile .yp-modal .yp .yp-tools{padding-block:7px;min-height:56px;padding-inline-end:54px}
 body.is-mobile .yp-modal .yp .yp-keys{min-width:44px;min-height:44px;padding:0}
-body.is-mobile .yp-modal .yp .yp-key-icon{display:grid}
 body.is-mobile .yp-modal .yp button{touch-action:manipulation}
 body.is-mobile .yp-modal .yp :is(.yp-turn,.yp-home){width:44px;height:44px}
 body.is-mobile .yp-modal .yp .yp-nav{gap:1px;margin-block:-6px}

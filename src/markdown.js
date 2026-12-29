@@ -204,6 +204,9 @@ function parseMarkdown(text, path='',inspection=null) {
       stem, options:choices, correct:correct.sort((a,b)=>a-b),
       multiple:correct.length>1, explanation:'', path
     };
+    // A pasted B, A, C list can be valid. Keep the displayed letters without
+    // changing option order, which is also used by saved attempts.
+    if(keys.some((key,i)=>key!==String.fromCharCode(65+i)))q.optionLabels=keys;
     questions.push(q);
     if(inspection){
       const start=stemLine||promptLine||Math.max(1,firstOptionLine-1);

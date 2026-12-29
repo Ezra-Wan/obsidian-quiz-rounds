@@ -5,11 +5,15 @@ const {practice,keyset,secret}=require('../src/session');
 const sample=require('./practice-fixture');
 const banks=[sample,{...sample,id:'other',questions:sample.questions.map(q=>({...q,id:'other-'+q.id}))}];
 
-test('换布局按第五键选择不知道，五六选项题不占用有效键',()=>{
-  assert.deepEqual(keyset('1234',4),{keys:'1234',unknown:'5'});
-  assert.deepEqual(keyset('ASDF',2),{keys:'AS',unknown:'G'});
-  assert.deepEqual(keyset('QWER',6),{keys:'QWERTY',unknown:'U'});
-  assert.deepEqual(keyset('ASDF',5),{keys:'ASDFG',unknown:'H'});
+test('选项最多占用五个键，只有前四项时第五键仍为不知道',()=>{
+  for(const [layout,row] of [['1234','12345'],['QWER','QWERT'],['ASDF','ASDFG']]){
+    for(let n=2;n<=26;n++){
+      const {keys,unknown}=keyset(layout,n);
+      assert.equal(keys,row.slice(0,Math.min(5,n)));
+      assert.equal(unknown,n<5?row[4]:null);
+      if(unknown)assert.ok(!keys.includes(unknown));
+    }
+  }
 });
 test('不同模式和题库保存独立进度，重开已提交的题不重复判分',()=>{
   const p=practice(banks);

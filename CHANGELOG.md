@@ -1,5 +1,10 @@
 # Quiz Rounds 更新日志
 
+## 停止独立维护
+
+- 选择题功能已通过 [Recall Rounds PR #2](https://github.com/Ezra-Wan/obsidian-recall-rounds/pull/2) 合入 Recall 的 `develop`。后续开发、修复和问题反馈统一转到 [Recall Rounds](https://github.com/Ezra-Wan/obsidian-recall-rounds/blob/develop/README.zh-CN.md)。
+- Quiz 0.3.0 为最后一个独立正式版。本次只更新说明，不发布新版本。迁移时先停用并保留旧插件目录，按[升级说明](README.md#保留已有进度)核对记录。
+
 ## 未发布 · 错题复习
 
 - 从错题本移出的题，距上次作答满 24 小时后才参与混合模式的额外抽查。间隔答对后，抽到的机会逐渐降低。正常题序和主动练习不受限制。

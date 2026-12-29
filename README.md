@@ -1,61 +1,15 @@
-# Quiz Rounds · 刷选择题
+# Quiz Rounds · 已停止独立维护
 
-把 Obsidian 笔记里的单选题和多选题按章节编组，点选或用键盘作答。答完看解析，错题会穿插在后面的练习里。
+**选择题已并入 [Recall Rounds](https://github.com/Ezra-Wan/obsidian-recall-rounds/blob/develop/README.zh-CN.md)。** 今后的功能、修复和[问题反馈](https://github.com/Ezra-Wan/obsidian-recall-rounds/issues)都在 Recall Rounds。只需安装一个插件，就能在 Learn 里练选择题、复习错题和背大题。
 
-**0.3.0** · Obsidian 桌面版 1.7.2 及以上 · [安装与升级](#安装与升级) · [更新日志](CHANGELOG.md) · [背大题用 Recall Rounds](https://github.com/Ezra-Wan/obsidian-recall-rounds)
+[合并版安装与升级](https://github.com/Ezra-Wan/obsidian-recall-rounds/blob/develop/README.zh-CN.md#安装与升级) · [合并记录](https://github.com/Ezra-Wan/obsidian-recall-rounds/pull/2) · [更新日志](CHANGELOG.md)
 
-**平板试用（未发布）**　本分支在安卓平板模拟器中测试过。iPad 仅做了 WebKit 布局和触控检查，尚未在 iPad 上运行 Obsidian 验证。下方 Releases 提供桌面正式版。
+合并版目前在 Recall 的 `develop` 分支。Recall 3.4.0 还没有选择题功能。需要正式版的用户可以继续使用已安装的 Quiz 0.3.0，等合并版发布后再迁移。
 
-## 安装与升级
+## 保留已有进度
 
-从 [Releases](https://github.com/Ezra-Wan/obsidian-quiz-rounds/releases) 下载对应版本的安装包。解压后把 `yiji-practice` 文件夹放进当前库的 `.obsidian/plugins/`，重新加载 Obsidian，在「设置 → 第三方插件」里启用 Quiz Rounds。
+1. 等待作答记录保存，停用 Quiz Rounds。**先不要卸载**，请备份并保留本库的 `.obsidian/plugins/yiji-practice/`。
+2. 按上方说明安装或更新 Recall Rounds，保留已有的 `xigai-mirror/data.json`。只启用合并版。
+3. 首次加载选择题时，插件会把旧记录复制到 `xigai-mirror/quiz/`。在 Learn 里核对分组、错题和答题位置。原目录留作备份。
 
-升级前先停用插件并备份原目录。只替换 `main.js`、`manifest.json`、`styles.css` 和 `SKILL.md`，其余文件留在原处。
-
-## 从自己的笔记开始
-
-按 `Ctrl + P` 搜 `Learn`，或点左侧的圆形 R。**题目能被识别后，还要在组里勾选对应的笔记。**
-
-| 资料在哪 | 从哪里开始 |
-| --- | --- |
-| 已在库里 | 打开笔记，运行「检查当前笔记的题目」。默认识别库根目录的 `题库/` 和以 `.题库.md` 结尾的文件。其他位置可右键笔记或文件夹，选择「加入学习范围」。 |
-| 在库外 | 在 Learn 点「导入题库」，选 Markdown 文件或粘贴文字。核对题干、选项和答案后导入。遇到同名笔记会另取文件名。 |
-| 只有 PDF、照片或试卷 | 在「导入题库」里复制 AI 导入提示词，把它和原件交给你选的 AI，再导入返回的 Markdown。请逐项核对原件，尤其是扫描件和跨页题。 |
-
-点组旁的铅笔，勾选要练的笔记并保存。点同一行的播放键开始。一个组可以包含多个文件夹里的笔记，一篇笔记也能加入多个组。重复题只出一次，答案冲突时可按来源选择。
-
-## 作答和复习
-
-选项和判分始终使用题目字母。点答题框右上角的键盘图标，可切换 `1234`、`QWER`、`ASDF`。选项少于五个时，`5`、`T`、`G` 分别对应「不知道」。有第五项时，这个键选第五项，「不知道」可直接点。
-
-| 操作 | 用法 |
-| --- | --- |
-| 选择 | 点选或用键盘选前五项。单选可改选，多选再选一次取消。第六项起直接点选。 |
-| 提交 | 按住空格时还能改选，松开提交。再按一次进入下一题。 |
-| 翻题 | 用 `←`、`→` 翻页，按空格回到当前题。翻页保留草稿。 |
-| 重练错题 | 拨到错题本，数字是剩余错题数，红色进度显示它们占组内总题量的比例。点数字看分布，点播放键重练。 |
-
-答题框右上角的顺序图标可切换「顺序、随机、混合」。旁边的错题本只切换出题范围。每种顺序分别保留普通练习和错题重练进度。混合模式偶尔会重复已答过的题。错题多次答对后移出错题本，隔天可能再次抽到。
-
-**管理分组**　点「＋」新建，双击组名直接改名。右键组名可编辑或删除组。删除组会保留笔记和答题记录。
-
-**极简模式**　在 Learn 的「个性化」里开启。桌面端显示短进度条，鼠标移到拨片一行时显示「＋」。平板上左右轻扫拨片即可切换到错题本。普通模式用小圆环表示进度，极简模式只保留数字。右键或长按组名仍可编辑。与 Recall Rounds 同时启用时，两者共用 Learn 面板和外观设置，分组各自独立。
-
-## 题库格式
-
-题干后逐行写选项，从 `A.` 连续排列。用 `答案：` 加选项字母，多选连写，解析可选。题干和选项支持库内图片及数学公式。题与题之间用单独一行 `---` 分隔。
-
-在普通笔记里，只想练其中一部分时，用单独成行的 `<!-- quiz -->` 和 `<!-- /quiz -->` 包住这部分。出现标记后只识别配对区域，没有标记时自动识别全文。题目中的独立横线可以放在区域内的代码围栏里。
-
-## 数据与备份
-
-练习不改写原笔记。插件目录中的 `data.json` 保存作答记录，`study-groups.json` 保存分组和偏好，`study-scope.json` 保存识别范围。`question-index.json` 是可重建的本地索引，包含题文和答案。图片按笔记路径引用，备份时请连同原图一起保存。
-
-<details>
-<summary>从源码构建和检查题库</summary>
-
-使用 Node.js 24 运行 `npm test` 检查，`npm run package` 创建安装包。生成的插件目录是 `dist/yiji-practice/`。详见[开发说明和皮肤接口](DEVELOPMENT.md)。
-
-在安装目录运行 `node main.js --check "题库.md" --summary` 可只读核对识别数量。给本地 AI 使用的导入规则见 [SKILL.md](SKILL.md)。
-
-</details>
+[查看 0.3.0 使用说明](https://github.com/Ezra-Wan/obsidian-quiz-rounds/blob/15fb71c4e095a5a10d978b0f8f37091be504c16f/README.md) · [历史版本](https://github.com/Ezra-Wan/obsidian-quiz-rounds/releases)

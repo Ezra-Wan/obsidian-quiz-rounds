@@ -6,6 +6,8 @@
   },
   "scripts": {
     "build": "node build.js",
+    "build:skins": "node skins/build.cjs",
+    "check:skins": "node skins/build.cjs --check",
     "test": "node build.js && node --test --test-isolation=none tests/*.test.js",
     "check": "node build.js --check",
     "package": "node build.js --package && node build.js --package --check"

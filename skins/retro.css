@@ -1,0 +1,199 @@
+/* K–O · Printed bands are backgrounds, never extra controls. Use a flex
+   item in Learn so the band survives a header moved to a native tab. */
+:is([data-rounds-skin="rounds-skins.k"], [data-rounds-skin="rounds-skins.m"]) {
+  --rs-band: url("bake:sunset");
+  --rs-skin: var(--rs-grain) 0 0 / 108px 108px, linear-gradient(118deg,#313346,#232535 58%,#1c1f2e);
+  --rs-blend: soft-light, normal;
+}
+:is([data-rounds-skin="rounds-skins.k"], [data-rounds-skin="rounds-skins.l"],
+    [data-rounds-skin="rounds-skins.m"], [data-rounds-skin="rounds-skins.n"],
+    [data-rounds-skin="rounds-skins.o"]) {
+  --rs-print: "";
+  --rs-meter-shadow: inset 0 1px 2px #0004, 0 1px #ffffff1a;
+}
+.sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false]:has(> .sv-sections:not(.sv-detail))::before {
+  content: var(--rs-print, none);
+  pointer-events: none;
+  flex: none;
+  height: var(--rs-band-size, clamp(22px, 8cqi, 34px));
+  background: var(--rs-stripe, var(--rs-band) center / 100% 100% no-repeat);
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] > .sv-header:has(+ .sv-sections:not(.sv-detail)) {
+  order: -1;
+}
+@container study (max-height: 305px) {
+  .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false]::before { --rs-band-size: 10px; }
+}
+/* Reserve space between the book title and the independent order / wrong
+   actions. Narrow headers place the print below the tools, clear of taps. */
+@container (min-width: 520px) {
+  .yp[data-rounds-skin^="rounds-skins."] .yp-bank::after {
+    content: var(--rs-print, none);
+    flex: 1 0 25%;
+    height: var(--rs-band-size, 20px);
+    margin-inline: 10px;
+    background: var(--rs-stripe, var(--rs-band) center / 100% 100% no-repeat);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+}
+@container (width < 520px) {
+  .yp[data-rounds-skin^="rounds-skins."] .yp-tools {
+    position: relative;
+  }
+  .yp[data-rounds-skin^="rounds-skins."] .yp-tools::after {
+    content: var(--rs-print, none);
+    position: absolute;
+    inset: auto var(--yp-pad) 0;
+    height: 10px;
+    background: var(--rs-stripe, var(--rs-band) center / 100% 100% no-repeat);
+    pointer-events: none;
+  }
+}
+.xr-ctrl[data-rounds-skin^="rounds-skins."]::before {
+  content: var(--rs-print, none);
+  position: absolute;
+  inset: auto 8px -1px;
+  height: 3px;
+  pointer-events: none;
+  background: var(--rs-band) center / 100% 100% no-repeat;
+}
+
+/* K · Full spectrum and a softer circular dial. */
+[data-rounds-skin="rounds-skins.k"] {
+  --rs-rail: #151627;
+  --rs-well: inset 0 1px 2px #0008, 0 1px #ffffff24;
+  --rs-shadow: inset 0 1px 1px #fff9, 0 3px #9b492c, 0 5px 6px #09091277;
+  --rs-card: #1a1c30bd;
+  --rs-button-face: linear-gradient(#ffffff30, transparent);
+}
+.sv-panel[data-rounds-skin="rounds-skins.k"] .sv-group-row {
+  --rs-glow: 0 0 6px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+.sv-panel[data-rounds-skin="rounds-skins.k"] .sv-manage { --rs-shadow: none; }
+.sv-panel[data-rounds-skin="rounds-skins.k"][data-minimal=false] .sv-recall .sv-go {
+  --rs-shadow: inset 0 1px 1px #fff9, 0 3px #267060, 0 5px 6px #09091277;
+}
+.sv-panel[data-rounds-skin="rounds-skins.k"] .sv-ops .sv-icon { --rs-radius: 50%; }
+.yp[data-rounds-skin="rounds-skins.k"] .yp-action { border-radius: 30px; }
+
+/* L · Instrument panel. O borrows its recessed display. */
+[data-rounds-skin="rounds-skins.l"] {
+  --rs-band: linear-gradient(#bc3517 0 33%,#f67c24 33% 66%,#ffb540 66%);
+  --rs-band-size: 8px;
+  --rs-skin: var(--rs-grain) 0 0 / 88px 88px, linear-gradient(120deg,#e1dac8,#f2ecdb 53%,#d9d2c0);
+  --rs-blend: soft-light, normal;
+  --rs-display: #2b2c27;
+  --rs-meter-height: 7px;
+  --rs-progress: 5px;
+}
+:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.n"]) {
+  --rs-stripe: repeating-linear-gradient(90deg,#39372d 0 2px,transparent 2px 5px) right center / 14% 10px no-repeat,
+    var(--rs-band) left center / 81% 100% no-repeat;
+  --rs-edit: #44443e;
+  --rs-rail: #292a26;
+  --rs-well: inset 0 2px 4px #0009, 0 1px #fffc;
+  --rs-card: #f8f4e991;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.n"])::before {
+  margin-inline: var(--sv-pad);
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.n"]) .sv-mode {
+  --text-muted: #e3ded0;
+  --text-normal: #fff;
+  --rs-thumb: linear-gradient(#fffdf3, #cbc7ba);
+  --rs-thumb-shadow: inset 0 1px #fff, inset 0 -2px #b5b1a4, 0 2px 3px #000a;
+  --rs-checked: #232521;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-list:has(.sv-group-row) {
+  --sv-surface: var(--rs-display);
+  --text-normal: #f8f4e8;
+  --text-muted: #d1cfc8;
+  --accent: #ffac6f;
+  --background-modifier-hover: #ffffff16;
+  background: var(--rs-display);
+  border-radius: 8px;
+  box-shadow: inset 0 2px 5px #000a, 0 1px #ffffff59;
+  padding-inline: clamp(7px, 2.6cqi, 12px);
+  padding-block: 0;
+  margin-block: 0;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-recall .sv-group-list:has(.sv-group-row) {
+  --accent: #8ce6cf;
+  --sv-mint: #8ce6cf;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-row {
+  --rs-glow: 0 0 7px color-mix(in srgb, var(--accent) 48%, transparent);
+  --rs-meter-radius: 1px;
+}
+.yp[data-rounds-skin="rounds-skins.l"] .yp-letter {
+  color: #ffbc88;
+  background: var(--rs-display);
+  border-radius: 4px;
+  flex-basis: 2em;
+  line-height: 2;
+  box-shadow: inset 0 2px 4px #000a, 0 1px #fff;
+}
+
+/* M · Indigo enamel, N · warm film stock, O · brushed deep teal. */
+[data-rounds-skin="rounds-skins.m"] {
+  --rs-edit: #454957;
+}
+[data-rounds-skin="rounds-skins.n"] {
+  --rs-band: url("bake:daylight");
+  --rs-skin: var(--rs-grain) 0 0 / 110px 110px, linear-gradient(120deg,#e5dfd1,#faf5e8 42%,#eae4d5);
+  --rs-blend: soft-light, normal;
+}
+[data-rounds-skin="rounds-skins.o"] {
+  --rs-band: url("bake:ocean");
+  --rs-skin: linear-gradient(118deg,#2b454ca6,#20383ea6 44%,#142c32a6),
+    var(--rs-satin) 0 0 / 186px 93px, linear-gradient(118deg,#2b454c,#20383e 44%,#142c32);
+  --rs-blend: normal, soft-light, normal;
+  --rs-display: #102126;
+  --rs-edit: #405358;
+  --rs-progress: 5px;
+}
+
+/* Common mechanical keys. Lighting is baked into a small tile, while the
+   well, warm/cool key colors and downstroke stay independent. */
+:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.m"],
+    [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"]) {
+  --rs-key-surface: var(--rs-lighting) 50% center / 300% 100% no-repeat, linear-gradient(#fff3, #0002);
+  --rs-edit-ink: #f7f4e9;
+  --rs-start: #ff914d;
+  --rs-start-ink: #2c211c;
+  --rs-key-gap: 4px;
+  --rs-button: #ff914d;
+  --rs-button-ink: #2c211c;
+  --rs-button-face: linear-gradient(#ffb471,#ff8240);
+  --rs-shadow: inset 0 1px #fffb, 0 2px #913619, 0 3px 3px #0009;
+  --rs-add-shadow: inset 0 1px #ffffff73, 0 0 0 2px #101115, 0 3px 2px #0007;
+  --rs-well-shadow: inset 0 2px 3px #0009, 0 1px #ffffff38;
+  --rs-pocket: #17181bd9;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.m"],
+    [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-list .sv-group-row {
+  --rs-count: var(--accent);
+  padding-block: 7px;
+  border-block-end: 1px solid color-mix(in srgb, var(--text-normal) 13%, transparent);
+}
+.sv-panel[data-rounds-skin="rounds-skins.n"][data-minimal=false] .sv-group-list .sv-group-row {
+  --rs-count: var(--rr-text);
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.m"],
+    [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-row .sv-ops {
+  background: var(--rs-pocket);
+  border-radius: 7px;
+  box-shadow: var(--rs-well-shadow);
+  padding: 3px 3px 5px;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.m"],
+    [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-ops .sv-manage {
+  --rs-shadow: inset 0 1px #ffffff73, 0 2px 1px #080a0c, 0 3px 3px #0009;
+}
+.sv-panel:is([data-rounds-skin="rounds-skins.m"], [data-rounds-skin="rounds-skins.n"],
+    [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-recall .sv-go {
+  --rs-start: #76dfc6;
+  --rs-start-ink: #102e2c;
+  --rs-shadow: inset 0 1px #cafff6, 0 2px #207168, 0 3px 3px #0009;
+}

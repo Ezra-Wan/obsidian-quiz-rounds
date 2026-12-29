@@ -1,0 +1,352 @@
+/* Rounds v1 decorates native roots. Never select the enclosing workspace,
+   Markdown text, settings dialogs, or controls moved into the tab strip. */
+:where([data-rounds-view][data-rounds-skin^="rounds-skins."]) {
+  --rs-face: color-mix(in srgb, var(--rr-text) 7%, var(--rr-bg));
+  --rs-edge: color-mix(in srgb, var(--rr-text) 17%, transparent);
+  --rs-radius: var(--rr-radius);
+  --rs-mono: var(--font-monospace, Consolas, monospace);
+  --rs-serif: Georgia, "Songti SC", SimSun, serif;
+}
+
+/* Learn. Retain its scroll containers, keyboard order and touch targets. */
+body .sv-panel[data-rounds-skin^="rounds-skins."]:has(> .sv-sections:not(.sv-detail)) {
+  color-scheme: var(--rr-scheme);
+  --text-normal: var(--rr-text);
+  --text-muted: var(--rr-muted);
+  --text-faint: var(--rr-muted);
+  --text-accent: var(--rr-quiz);
+  --interactive-accent: var(--rr-quiz);
+  --background-modifier-hover: var(--rs-edge);
+  --background-modifier-border: var(--rr-line);
+  --background-modifier-border-hover: var(--rr-line);
+  --sv-surface: var(--rr-bg);
+  --sv-divider: var(--rr-line);
+  --sv-on: var(--rr-on);
+  color: var(--rr-text);
+  background: var(--rs-skin, none) var(--rr-bg);
+  background-blend-mode: var(--rs-blend, normal);
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] > .sv-header:not([hidden]):has(+ .sv-sections:not(.sv-detail)) {
+  background: var(--rs-head, transparent);
+  color: var(--rs-head-ink, var(--rr-text));
+  --text-normal: var(--rs-head-ink, var(--rr-text));
+  --text-muted: var(--rs-head-ink, var(--rr-muted));
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-header:has(+ .sv-sections:not(.sv-detail)) .sv-rounds-mark {
+  color: var(--rs-head-ink, var(--rr-quiz));
+  --sv-rounds-dot: var(--rs-head-ink, var(--rr-recall));
+}
+@container study (min-width: 290px) and (min-height: 350px) {
+  body:not(.is-mobile) .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false]
+  > .sv-header:not(.sv-compact-actions):has(+ .sv-sections:not(.sv-detail)) {
+    height: 44px;
+    padding-inline: var(--sv-pad) 8px;
+    border-color: var(--rs-edge);
+  }
+  .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false]
+  > .sv-header:has(+ .sv-sections:not(.sv-detail)) .sv-title {
+    font-size: max(16px, 1.08em);
+    letter-spacing: -.02em;
+    font-weight: 700;
+  }
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-sections:not(.sv-detail) .sv-section {
+  /* At 580px the host places two sections side by side. Measure the actual
+     column, including when only one of Quiz and Recall is installed. */
+  container: rs-section / inline-size;
+  --color-yellow: var(--rs-second, #dc932e);
+  --color-pink: var(--rs-third, #d95488);
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-sections:not(.sv-detail) > .sv-section {
+  --main: 32px;
+  --data: max(35px, 2.1em);
+  --head: 31px;
+}
+@container sv-main (min-width: 320px) and (min-height: 330px) {
+  body:not(.is-mobile) .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-sections:not(.sv-detail) > .sv-section {
+    --main: 36px;
+    --data: max(39px, 2.15em);
+    --head: 34px;
+    --gap: 13px;
+    --top: 14px;
+    --bottom: 15px;
+  }
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-kind .sv-mode {
+  --rs-current: var(--sv-alternate, var(--accent));
+  border-radius: var(--rs-radius);
+  box-shadow: var(--rs-well, inset 0 0 0 1px var(--rs-edge));
+  background: var(--rs-rail, var(--rs-face));
+  --sv-strength: 18%;
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-kind .sv-mode .sv-mode-thumb {
+  border-radius: max(0px, var(--rs-radius) - 2px);
+  background: var(--rs-thumb, color-mix(in srgb, var(--rs-current) var(--sv-strength), var(--sv-surface)));
+  box-shadow: var(--rs-thumb-shadow, 0 1px 2px #0002);
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-kind .sv-mode[data-side] button.sv-mode-option[aria-checked=true] {
+  color: var(--rs-checked, var(--rs-current));
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-kind .sv-mode button.sv-mode-option {
+  font-size: 13px;
+  font-weight: 600;
+  gap: 5px;
+}
+@container rs-section (min-width: 250px) {
+  body .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-kind .sv-mode:not([hidden]) {
+    width: min(202px, 100% - var(--main) - 10px);
+  }
+  body .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-mode-option::after {
+    content: attr(aria-label);
+    pointer-events: none;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-mode-option svg {
+  flex: none;
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-list {
+  /* Leave space inside the scroll clip for focus outlines and raised keys. */
+  padding-block: 4px;
+  margin-block: -4px;
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-data {
+  align-items: center;
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-summary .sv-meter {
+  border-radius: var(--rs-meter-radius, var(--rs-radius));
+  box-shadow: var(--rs-meter-shadow, none);
+}
+.sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary .sv-meter {
+  height: var(--rs-meter-height, 5px);
+}
+.sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-summary .sv-fill {
+  box-shadow: var(--rs-glow, none);
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-bank-line input.sv-rename-input {
+  background: var(--sv-surface);
+  color: var(--text-normal);
+  caret-color: currentColor;
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary .sv-bank-line button.sv-count {
+  color: var(--rs-count, var(--text-normal));
+  font-family: var(--rs-numbers, var(--font-interface, sans-serif));
+  font-variant-numeric: tabular-nums;
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-ops {
+  gap: var(--rs-key-gap, 4px);
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-ops button.sv-icon,
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-ops button.sv-icon:enabled:hover {
+  --rs-key: var(--rs-edit, transparent);
+  color: var(--rs-edit-ink, var(--text-normal));
+  background: var(--rs-key-surface, none) var(--rs-key);
+  border-radius: var(--rs-radius);
+  box-shadow: var(--rs-shadow, none);
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-ops button.sv-icon.sv-go,
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-ops button.sv-icon.sv-go:enabled:hover {
+  --rs-key: var(--rs-start, var(--accent));
+  color: var(--rs-start-ink, var(--sv-on));
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-group-row .sv-ops button.sv-go:disabled {
+  opacity: .44;
+  box-shadow: none;
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."] :is(.sv-mode, .sv-group-row) button:focus-visible {
+  outline-color: currentColor;
+}
+body .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=true] .sv-group-row .sv-ops {
+  --rs-key-gap: 0;
+  --rs-shadow: none;
+  --rs-key-surface: none;
+  --rs-start: transparent;
+  --rs-start-ink: var(--accent);
+}
+/* The drawer uses a ring inside the count. On narrow drawers give the title
+   a full row rather than shrinking the count, ring or either touch button. */
+@container rs-section (min-width: 240px) and (max-width: 296px) {
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-data {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 0;
+    column-gap: 4px;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary,
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary .sv-bank-line {
+    display: contents;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-bank-line :is(button.sv-bank-pick,input.sv-rename-input) {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary .sv-bank-line button.sv-count {
+    justify-self: start;
+    font-size: 15px;
+    gap: 4px;
+    margin: 0;
+  }
+}
+@container rs-section (width < 240px) {
+  /* Two vertical keys leave room for four-digit counters and their ring. */
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-data {
+    column-gap: 4px;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary {
+    height: auto;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary .sv-bank-line {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-bank-line :is(button.sv-bank-pick,input.sv-rename-input) {
+    flex: none;
+    width: 100%;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-summary .sv-bank-line button.sv-count {
+    align-self: flex-start;
+    font-size: 14px;
+    gap: 4px;
+    margin: 0;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-ops {
+    grid-template-columns: var(--main);
+  }
+  body.is-mobile .sv-panel[data-rounds-skin^="rounds-skins."][data-minimal=false] .sv-group-row .sv-ops button.sv-go {
+    grid-column: 1;
+  }
+}
+
+/* Quiz. Leave the live label, option text, and image/math boxes intact. */
+body .yp[data-rounds-skin^="rounds-skins."] {
+  color-scheme: var(--rr-scheme);
+  --background-secondary: var(--rs-face);
+  --text-normal: var(--rr-text);
+  --text-muted: var(--rr-muted);
+  --text-accent: var(--rr-quiz);
+  --text-on-accent: var(--rr-on);
+  --background-modifier-border: var(--rr-line);
+  --background-modifier-hover: var(--rs-edge);
+  --yp-wash: var(--rs-face);
+  background: var(--rs-skin, none) var(--rr-bg);
+  background-blend-mode: var(--rs-blend, normal);
+}
+body .yp[data-rounds-skin^="rounds-skins."] .yp-tools .yp-order-menu {
+  background: var(--rs-face);
+  border: 1px solid var(--rr-line);
+  border-radius: max(3px, var(--rr-radius));
+  box-shadow: 0 8px 24px #0003;
+}
+body .yp[data-rounds-skin^="rounds-skins."] .yp-tools .yp-order-entry:is(:hover,:focus-visible) {
+  background: var(--rs-edge);
+}
+body .yp[data-rounds-skin^="rounds-skins."] .yp-tools .yp-order-entry[aria-checked=true] {
+  color: var(--rr-quiz);
+  font-weight: 650;
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-choice:not(.is-picked,.is-right,.is-miss) {
+  background: var(--rs-card, color-mix(in srgb, var(--rr-bg) 88%, transparent));
+  box-shadow: var(--rs-card-shadow, none);
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-choice:is(.is-right,.is-miss,.is-picked) {
+  box-shadow: inset 3px 0 var(--mark);
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-letter {
+  font-family: var(--rs-numbers, var(--font-interface, sans-serif));
+  font-weight: 700;
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-choice:enabled:not(.is-picked):hover {
+  border-color: var(--rr-quiz);
+}
+body .yp[data-rounds-skin^="rounds-skins."] button.yp-action:enabled {
+  background: var(--rs-button-face, none) var(--rs-button, var(--rr-quiz));
+  color: var(--rs-button-ink, var(--rr-on));
+  box-shadow: var(--rs-shadow, none);
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-explanation {
+  border-color: var(--rr-line);
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-count {
+  font-family: var(--rs-numbers, var(--font-interface, sans-serif));
+}
+.yp[data-rounds-skin^="rounds-skins."] .yp-line {
+  position: relative;
+  height: var(--rs-progress, 3px);
+}
+.yp[data-rounds-skin^="rounds-skins."][data-result=correct] .yp-progress {
+  background: var(--rr-correct);
+}
+
+/* Recall keeps native custom colors and contrasting ink for each individual
+   check. The backing is limited to its inline control; no note recoloring. */
+body .xr-ctrl[data-rounds-skin^="rounds-skins."] {
+  --text-normal: var(--rr-text);
+  --text-muted: var(--rr-muted);
+  --text-faint: var(--rr-muted);
+  --interactive-accent: var(--rr-recall);
+  --background-modifier-hover: var(--rs-edge);
+  color: var(--rr-text);
+  background: var(--rs-skin, none) var(--rr-bg);
+  background-blend-mode: var(--rs-blend, normal);
+  border-radius: var(--rs-radius);
+  box-shadow: 0 0 0 1px var(--rr-line), var(--rs-card-shadow, inset 0 -2px var(--rs-edge));
+  padding-inline: 3px;
+}
+body .xr-ctrl[data-rounds-skin^="rounds-skins."] button.xr-favorite:is([aria-pressed=true],:hover) {
+  color: var(--rr-warning);
+}
+body .xr-ctrl[data-rounds-skin^="rounds-skins."] button.xr-note-link:is(.has-content,[aria-expanded=true]) {
+  color: var(--rr-recall);
+}
+body .xr-ctrl[data-rounds-skin^="rounds-skins."] button.xr-skip {
+  color: var(--rr-text);
+  background: var(--rr-bg);
+  border-radius: var(--rs-radius);
+}
+body .xr-ctrl[data-rounds-skin^="rounds-skins."] button:focus-visible {
+  outline: 2px solid var(--rr-quiz);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  body [data-rounds-skin^="rounds-skins."] :is(.sv-ops button,.sv-kind .sv-tail,.yp-action):enabled:hover {
+    filter: brightness(1.09);
+    outline: 1px solid var(--rs-edge);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body .xr-ctrl[data-rounds-skin^="rounds-skins."] .xr-btn::before,
+  body [data-rounds-skin^="rounds-skins."] :is(.sv-ops button,.sv-kind .sv-tail,.yp-action,.yp-choice) {
+    transition: transform var(--rs-up), filter var(--rs-up), border-color 125ms, background-color 125ms;
+  }
+  body [data-rounds-skin^="rounds-skins."] .sv-mode:not(.is-sliding) .sv-mode-thumb {
+    transition: transform var(--rs-slide), background-color 125ms;
+  }
+  body [data-rounds-skin^="rounds-skins."] :is(.sv-ops button,.sv-kind .sv-tail,.yp-action,.yp-choice):enabled:active,
+  body .yp.yp-space-held[data-rounds-skin^="rounds-skins."] .yp-action:enabled,
+  body .xr-ctrl[data-rounds-skin^="rounds-skins."] .xr-btn:active::before {
+    transform: translateY(1px) scale(.985);
+    filter: brightness(.92);
+    transition: transform var(--rs-down), filter var(--rs-down);
+  }
+  body .yp[data-rounds-skin^="rounds-skins."][data-state=live][data-result=correct] .yp-result {
+    animation: rounds-skins-correct 430ms ease-out;
+  }
+}
+@keyframes rounds-skins-correct {
+  from { box-shadow: 0 0 0 5px color-mix(in srgb, var(--rr-correct) 22%, transparent); }
+  to { box-shadow: 0 0 0 12px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body .xr-ctrl[data-rounds-skin^="rounds-skins."] .xr-btn::before,
+  body [data-rounds-skin^="rounds-skins."] :is(.sv-ops button,.sv-kind .sv-tail,.sv-mode-thumb,.yp-action,.yp-choice,.yp-progress,.xr-btn) {
+    transition: none;
+    animation: none;
+  }
+  body .sv-panel[data-rounds-skin^="rounds-skins."] .sv-ops button:active,
+  body .yp.yp-space-held[data-rounds-skin^="rounds-skins."] :is(.yp-action:enabled,.yp-home) {
+    transform: none;
+  }
+}

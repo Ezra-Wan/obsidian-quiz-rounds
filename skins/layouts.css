@@ -1,0 +1,431 @@
+/* Tracks stay horizontal. The native radiogroup measures X throughout a drag. */
+:is([data-rounds-skin="rounds-skins.d"], [data-rounds-skin="rounds-skins.f"],
+    [data-rounds-skin="rounds-skins.i"], [data-rounds-skin="rounds-skins.k"]) .sv-kind .sv-mode {
+  --rs-thumb: var(--rs-current);
+  --rs-checked: var(--rr-on);
+}
+:is([data-rounds-skin="rounds-skins.e"], [data-rounds-skin="rounds-skins.g"],
+    [data-rounds-skin="rounds-skins.h"], [data-rounds-skin="rounds-skins.j"],
+    [data-rounds-skin="rounds-skins.m"], [data-rounds-skin="rounds-skins.o"]) .sv-kind .sv-mode {
+  --rs-rail: transparent;
+  --rs-well: none;
+  --rs-thumb: transparent;
+  --rs-thumb-shadow: 0 3px var(--rs-current);
+  --rs-radius: 0px;
+}
+
+/* D · Modular cells. Extra text (e.g. a conflict or empty state) spans both
+   columns. A tall, scrollable list still belongs to the host. */
+[data-rounds-skin="rounds-skins.d"] {
+  --rs-head: #13161c;
+  --rs-edit: #303742;
+  --rs-card: #222a34;
+  --rs-progress: 5px;
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-list:has(.sv-group-row) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  align-content: start;
+  gap: 3px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.d"] .sv-group-list > :not(.sv-group-row) {
+  grid-column: 1 / -1;
+}
+.sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-list .sv-group-row {
+  --rs-count: var(--accent);
+  --sv-surface: #222933;
+  padding: 11px;
+  background: var(--sv-surface);
+}
+body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-list .sv-group-row {
+  padding-inline: 5px;
+  border-block-end: 2px solid var(--rr-bg);
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-row .sv-data {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-row .sv-ops {
+  grid-template-columns: var(--main) max(var(--main), 36%);
+  justify-content: space-between;
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-row .sv-summary {
+  height: auto;
+  gap: 4px;
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-row .sv-bank-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1.55em auto;
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-group-row .sv-bank-line input.sv-rename-input {
+  width: 100%;
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.d"][data-minimal=false] .sv-bank-line button.sv-count {
+  justify-self: start;
+  margin: 0;
+  font-size: clamp(16px, 5.4cqi, 22px);
+  font-weight: 700;
+  letter-spacing: -.04em;
+}
+.yp[data-rounds-skin="rounds-skins.d"] .yp-letter {
+  background: var(--rs-edge);
+  flex-basis: 2em;
+  line-height: 2;
+}
+
+/* E · Swiss index. The count is one native details button. Keep even very
+   long fractions intact, without parsing, duplicating or replacing its text.
+   M/N/O reuse this grid. On a touch device retain the native progress ring. */
+[data-rounds-skin="rounds-skins.e"] {
+  --rs-start: var(--rr-text);
+  --rs-button: var(--rr-text);
+  --rs-progress: 4px;
+}
+:is([data-rounds-skin="rounds-skins.e"], [data-rounds-skin="rounds-skins.m"],
+    [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-list {
+  --rs-meter-height: 4px;
+}
+@container rs-section (min-width: 255px) {
+  body:not(.is-mobile) .sv-panel:is([data-rounds-skin="rounds-skins.e"], [data-rounds-skin="rounds-skins.m"],
+      [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-row .sv-summary {
+    display: grid;
+    grid-template-columns: minmax(clamp(72px, 26cqi, 105px), max-content) minmax(0, 1fr);
+    grid-template-rows: 1fr var(--rs-meter-height);
+    gap: 2px clamp(7px, 3cqi, 16px);
+    align-items: center;
+  }
+  body:not(.is-mobile) .sv-panel:is([data-rounds-skin="rounds-skins.e"], [data-rounds-skin="rounds-skins.m"],
+      [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-group-row .sv-bank-line {
+    display: contents;
+  }
+  body:not(.is-mobile) .sv-panel:is([data-rounds-skin="rounds-skins.e"], [data-rounds-skin="rounds-skins.m"],
+      [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-bank-line :is(button.sv-bank-pick,input.sv-rename-input) {
+    grid-area: 1 / 2 / 3 / 3;
+    width: 100%;
+    font-weight: 700;
+  }
+  body:not(.is-mobile) .sv-panel:is([data-rounds-skin="rounds-skins.e"], [data-rounds-skin="rounds-skins.m"],
+      [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false] .sv-bank-line button.sv-count {
+    grid-area: 1 / 1;
+    justify-self: start;
+    margin: 0;
+    font-size: clamp(14px, 4.6cqi, 18px);
+    font-weight: 700;
+    letter-spacing: -.035em;
+  }
+}
+.sv-panel[data-rounds-skin="rounds-skins.e"][data-minimal=false] .sv-kind {
+  border-block-start: 2px solid var(--rr-text);
+}
+.sv-panel[data-rounds-skin="rounds-skins.e"][data-minimal=false] .sv-group-list .sv-group-row {
+  border-block-start: 1px solid var(--rs-edge);
+  padding-block: 10px;
+}
+.yp[data-rounds-skin="rounds-skins.e"] .yp-book {
+  font-size: 1.3em;
+  font-weight: 750;
+  letter-spacing: -.025em;
+}
+.yp[data-rounds-skin="rounds-skins.e"] .yp-count { color: var(--rr-text); font-weight: 700; }
+:is(.yp[data-rounds-skin="rounds-skins.e"], .yp[data-rounds-skin="rounds-skins.m"],
+    .yp[data-rounds-skin="rounds-skins.n"], .yp[data-rounds-skin="rounds-skins.o"]) .yp-choices {
+  gap: 0;
+  border-top: 2px solid var(--rr-line);
+}
+body :is(.yp[data-rounds-skin="rounds-skins.e"], .yp[data-rounds-skin="rounds-skins.m"],
+    .yp[data-rounds-skin="rounds-skins.n"], .yp[data-rounds-skin="rounds-skins.o"]) button.yp-choice {
+  --rs-card: transparent;
+  --rs-card-shadow: none;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  padding-inline: clamp(8px, 2cqi, 16px);
+}
+body :is(.yp[data-rounds-skin="rounds-skins.e"], .yp[data-rounds-skin="rounds-skins.m"],
+    .yp[data-rounds-skin="rounds-skins.n"], .yp[data-rounds-skin="rounds-skins.o"]) .yp-choice:enabled:not(.is-picked):hover {
+  --rs-card: var(--rs-face);
+}
+
+/* F · Primary blocks, square Quiz and round Recall. The sidebar keeps the
+   left spine on wide panels with enough rows to support it. The switch
+   remains horizontal inside the spine so the drag axis never changes. */
+[data-rounds-skin="rounds-skins.f"] {
+  --rs-head: #1d1c19;
+  --rs-head-ink: #fff4d9;
+  --rs-rail: #e7dec7;
+  --rs-progress: 5px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.f"] .sv-recall .sv-go { --rs-radius: 50%; }
+body .sv-panel[data-rounds-skin="rounds-skins.f"] .sv-sections:not(.sv-detail) .sv-kind button.sv-tail {
+  background: #ffcb25;
+  color: #161613;
+  border-radius: 0;
+}
+@container sv-main (min-width: 362px) and (max-width: 579px) and (min-height: 360px),
+                   sv-main (min-width: 756px) and (min-height: 275px) {
+  body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.f"][data-minimal=false] .sv-sections:not(.sv-detail)
+  :is(.sv-quiz,.xr-study-panel):has(> .sv-kind:first-child + .sv-group-list:last-child .sv-group-row:nth-child(2)) {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: 14px;
+  }
+  body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.f"][data-minimal=false] .sv-sections:not(.sv-detail)
+  :is(.sv-quiz,.xr-study-panel):has(> .sv-kind:first-child + .sv-group-list:last-child .sv-group-row:nth-child(2)) > .sv-kind {
+    flex-direction: column;
+    align-items: stretch;
+    background: var(--rs-rail);
+    margin: 0;
+    height: auto;
+    gap: 0;
+  }
+  body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.f"][data-minimal=false] .sv-kind:first-child:has(+ .sv-group-list:last-child .sv-group-row:nth-child(2)) .sv-mode {
+    width: 100%;
+    flex: 1;
+    padding: 0;
+    min-height: 48px;
+  }
+  body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.f"][data-minimal=false] .sv-kind:first-child:has(+ .sv-group-list:last-child .sv-group-row:nth-child(2)) .sv-mode-option::after {
+    content: none;
+  }
+  body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.f"][data-minimal=false] .sv-kind:first-child:has(+ .sv-group-list:last-child .sv-group-row:nth-child(2)) button.sv-tail {
+    width: 100%;
+  }
+}
+.yp[data-rounds-skin="rounds-skins.f"] .yp-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.yp[data-rounds-skin="rounds-skins.f"] .yp-kind::before {
+  content: "";
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #1647a0;
+}
+.yp[data-rounds-skin="rounds-skins.f"] .yp-count {
+  background: #ffcb25;
+  color: #191815;
+  padding: 3px 8px;
+  font-weight: 750;
+}
+
+/* G · Book paper, two inks and a ruled margin. Keep annotations and
+   equation fonts under the control of their native renderer. */
+[data-rounds-skin="rounds-skins.g"] {
+  --rs-skin: var(--rs-grain) 0 0 / 106px 106px, linear-gradient(105deg,#ede3c9,#fbf6e6 45%,#f1ead8);
+  --rs-blend: soft-light, normal;
+  --rs-numbers: var(--rs-serif);
+  --rs-card: #fffdf455;
+  --rs-shadow: inset 0 0 0 2px var(--rr-bg), inset 0 0 0 3px #fffb;
+  --rs-meter-height: 3px;
+}
+body .sv-panel[data-rounds-skin="rounds-skins.g"] .sv-header:has(+ .sv-sections:not(.sv-detail)) .sv-title,
+body .sv-panel[data-rounds-skin="rounds-skins.g"] .sv-group-row button.sv-bank-pick,
+.yp[data-rounds-skin="rounds-skins.g"] :is(.yp-stem,.yp-book) {
+  font-family: var(--rs-serif);
+}
+.sv-panel[data-rounds-skin="rounds-skins.g"] .sv-header:has(+ .sv-sections:not(.sv-detail)) .sv-title { font-style: italic; }
+.sv-panel[data-rounds-skin="rounds-skins.g"] .sv-group-row {
+  --rs-count: var(--accent);
+}
+body:not(.is-mobile) .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-group-row .sv-bank-line::after {
+  content: "";
+  order: 1;
+  flex: 1;
+  border-top: 1px dotted var(--rr-line);
+}
+.sv-panel[data-rounds-skin="rounds-skins.g"] .sv-bank-line button.sv-count {
+  order: 2;
+  font-style: italic;
+}
+.sv-panel[data-rounds-skin="rounds-skins.g"] .sv-mode-thumb { border-radius: 50%; }
+@container rs-section (min-width: 298px) {
+  .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] :is(.sv-kind,.sv-group-list) {
+    padding-inline-start: 34px;
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-kind::before {
+    content: "Ⅰ";
+    width: 26px;
+    margin-inline-start: -30px;
+    color: var(--accent);
+    font: italic 16px/1 var(--rs-serif);
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-recall .sv-kind::before { content: "Ⅱ"; }
+}
+@container sv-main (min-width: 330px) and (max-width: 579px), sv-main (min-width: 670px) {
+  .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-sections:not(.sv-detail) > .sv-section {
+    background: linear-gradient(90deg, transparent 34px, #b060502b 34px 35px, transparent 35px 37px, #b0605045 37px 38px, transparent 38px);
+  }
+}
+.yp[data-rounds-skin="rounds-skins.g"] .yp-choices {
+  padding-inline-start: 12px;
+  border-inline-start: 3px double #a0352955;
+}
+.yp[data-rounds-skin="rounds-skins.g"] .yp-letter {
+  font-size: 1.12em;
+  font-style: italic;
+}
+
+/* H · Two lines, stations connected between rows, no line beyond the
+   terminus. The axis is part of the scrolling list, never a hit target. */
+[data-rounds-skin="rounds-skins.h"] {
+  --rs-head: #0c121d;
+  --rs-meter-radius: 3px;
+  --rs-meter-height: 3px;
+  --rs-progress: 4px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.h"] .sv-go { --rs-radius: 50%; }
+@container rs-section (min-width: 290px) {
+  .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-kind::before {
+    content: "Q";
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--rr-on);
+    font: 800 18px/1 Arial, sans-serif;
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-recall .sv-kind::before { content: "R"; }
+  .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-group-row {
+    padding-inline-start: 36px;
+    --rs-station: max(var(--data), var(--main));
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-group-row::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 12px;
+    inset-block: 0;
+    width: 4px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-group-row:last-child::before {
+    inset-block-end: calc(var(--rs-station) / 2);
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-group-row::after {
+    content: "";
+    position: absolute;
+    inset-inline-start: 8px;
+    bottom: calc(var(--rs-station) / 2 - 6px);
+    width: 6px;
+    height: 6px;
+    box-sizing: content-box;
+    background: var(--rr-bg);
+    border: 3px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+}
+.yp[data-rounds-skin="rounds-skins.h"] .yp-letter {
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  flex-basis: 1.9em;
+  line-height: 1.65;
+}
+.yp[data-rounds-skin="rounds-skins.h"] .yp-action { border-radius: 30px; }
+@container rs-section (width < 370px) {
+  body.is-mobile .sv-panel:is([data-rounds-skin="rounds-skins.g"],[data-rounds-skin="rounds-skins.h"])[data-minimal=false] .sv-group-list,
+  body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-kind {
+    padding-inline-start: 4px;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-kind::before,
+  body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] :is(.sv-kind,.sv-group-row)::before,
+  body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-group-row::after {
+    content: none;
+  }
+  body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.h"][data-minimal=false] .sv-group-row {
+    padding-inline-start: 0;
+  }
+}
+@container sv-main (width < 400px), sv-main (580px <= width < 810px) {
+  body.is-mobile .sv-panel[data-rounds-skin="rounds-skins.g"][data-minimal=false] .sv-sections:not(.sv-detail) > .sv-section { background: none; }
+}
+
+/* I · Amber phosphor. Static scan lines stay behind text. */
+[data-rounds-skin="rounds-skins.i"] {
+  --rs-numbers: var(--rs-mono);
+  --rs-head: repeating-linear-gradient(#ffbf68 0 2px, #f4b362 2px 3px);
+  --rs-head-ink: #241a12;
+  --rs-skin: repeating-linear-gradient(0deg, transparent 0 2px, #d786220b 2px 3px),
+    radial-gradient(at 36% 40%, #2b2015, #19120b);
+  --rs-rail: #21170f;
+  --rs-well: inset 0 0 0 1px #946d3c;
+  --rs-shadow: inset 0 0 0 1px #a07340;
+  --rs-meter-height: 7px;
+  --rs-progress: 5px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.i"] .sv-group-row {
+  --rs-glow: 0 0 8px #ffa43466;
+  --rs-count: var(--accent);
+}
+.sv-panel[data-rounds-skin="rounds-skins.i"] .sv-kind::after {
+  content: "";
+  flex: 1;
+  margin-inline: 8px;
+  border-block: 1px solid var(--rr-line);
+  height: 3px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.i"] .sv-kind .sv-tail { order: 1; }
+.sv-panel[data-rounds-skin="rounds-skins.i"] .sv-header:has(+ .sv-sections:not(.sv-detail)) .sv-title,
+.yp[data-rounds-skin="rounds-skins.i"] :is(.yp-book,.yp-kind) {
+  font-family: var(--rs-mono);
+  letter-spacing: .015em;
+}
+.yp[data-rounds-skin="rounds-skins.i"] .yp-letter { color: var(--mark, var(--rr-quiz)); }
+.yp[data-rounds-skin="rounds-skins.i"] .yp-letter::before { content: "["; }
+.yp[data-rounds-skin="rounds-skins.i"] .yp-letter::after { content: "]"; }
+
+/* J · Flight manual. Only the current section gets a chapter number.
+   Never draw a second title when Obsidian owns the tab header. */
+[data-rounds-skin="rounds-skins.j"] {
+  --rs-numbers: var(--rs-mono);
+  --rs-meter-height: 3px;
+  --rs-button: #152039;
+  --rs-progress: 4px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.j"] .sv-group-row .sv-go { --rs-radius: 50%; }
+.sv-panel[data-rounds-skin="rounds-skins.j"] .sv-header:has(+ .sv-sections:not(.sv-detail)) .sv-title {
+  color: var(--rr-quiz);
+  text-transform: uppercase;
+  letter-spacing: -.035em;
+  font-weight: 750;
+}
+.sv-panel[data-rounds-skin="rounds-skins.j"][data-minimal=false] .sv-sections:not(.sv-detail) .sv-kind {
+  --text-normal: #fff;
+  --text-muted: #cdd3de;
+  --rs-checked: #fff;
+  --rs-thumb-shadow: 0 2px #ff674d;
+  background: #152039;
+  margin-inline: calc(-1 * var(--sv-pad));
+  padding-inline: var(--sv-pad);
+}
+@container rs-section (min-width: 262px) {
+  .sv-panel[data-rounds-skin="rounds-skins.j"][data-minimal=false] .sv-kind::before {
+    content: "01";
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 100%;
+    margin-inline-start: calc(-1 * var(--sv-pad));
+    background: var(--rr-quiz);
+    color: #fff;
+    font: 700 15px/1 var(--rs-mono);
+    flex: none;
+  }
+  .sv-panel[data-rounds-skin="rounds-skins.j"][data-minimal=false] .sv-recall .sv-kind::before { content: "02"; }
+}
+.yp[data-rounds-skin="rounds-skins.j"] .yp-meta {
+  background: #152039;
+  color: white;
+  padding-inline: 10px;
+  min-height: 44px;
+}
+.yp[data-rounds-skin="rounds-skins.j"] .yp-meta :is(.yp-kind,.yp-turn,.yp-home) { color: #fff; }
+.yp[data-rounds-skin="rounds-skins.j"] .yp-meta { --yp-wash: #35435b; }
+.yp[data-rounds-skin="rounds-skins.j"] .yp-meta .yp-nav { margin-inline-end: 0; }
+.yp[data-rounds-skin="rounds-skins.j"] .yp-letter { font-weight: 800; }

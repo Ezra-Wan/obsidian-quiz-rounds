@@ -1,0 +1,9 @@
+{
+  "id": "rounds-skins",
+  "name": "Rounds Skins",
+  "version": "1.0.0",
+  "minAppVersion": "1.7.2",
+  "description": "为 Quiz Rounds 和 Recall Rounds 提供 15 套外观，可在 Learn 中统一切换。",
+  "author": "Ezra-Wan",
+  "isDesktopOnly": false
+}

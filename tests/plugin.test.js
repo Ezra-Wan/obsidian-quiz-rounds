@@ -1871,3 +1871,66 @@ test('顺序按钮只显示图标，菜单和键位页先处理 Esc，切换或�
   assert.equal(stack.length,0);assert.equal(listeners.size,0);assert.equal(resize,null);
   p.onunload();
 });
+
+test('触控暗号和键盘暗号进入同一组的历史，回去保留草稿，送出的点击不落到新题',async()=>{
+  const P=getPlugin(),p=new P(vault);
+  await loadConfigured(p);p.action();await p.dialog.ready;
+  const root=p.dialog.contentEl,doc=root.ownerDocument;
+  const find=k=>root.querySelector('.yp-'+k);
+  const listeners=new Map();
+  doc.defaultView={...fakeWindow};
+  doc.addEventListener=(key,fn)=>listeners.set(key,fn);
+  doc.removeEventListener=(key,fn)=>{if(listeners.get(key)===fn)listeners.delete(key)};
+  doc.body=new Element('body');
+  doc.createElementNS=(ns,tag)=>{
+    const svg=new Element(tag);
+    svg.createSVGPoint=()=>({});
+    svg.points={appendItem(){}};
+    Object.defineProperty(svg,'firstChild',{get:()=>svg.children[0]});
+    return svg;
+  };
+  function stroke(cancel){
+    const key=find('keys');
+    key.dataset.action='keys';key.isConnected=true;
+    const event=i=>({
+      button:0,pointerId:1,pointerType:'touch',isPrimary:true,composedPath:()=>[key,root],
+      clientX:300+60*Math.cos(i*Math.PI/18),clientY:120+58*Math.sin(i*Math.PI/18),
+      preventDefault(){}
+    });
+    root.events.pointerdown(event(0));
+    for(let i=1;i<36;i++)listeners.get('pointermove')(event(i));
+    assert.equal(doc.body.children.length,1);
+    listeners.get(cancel?'pointercancel':'pointerup')(event(36));
+    assert.equal(doc.body.children.length,0);
+    assert.equal(listeners.has('pointermove'),false);
+  }
+  find('choices').children[0].click();
+  root.down(' ');
+  stroke(true);root.up(' ');
+  assert.ok(!find('result'));
+  assert.equal(find('choices').children[0].attrs['aria-pressed'],'true');
+  stroke(false);
+  assert.equal(find('stem').textContent,'还没有历史错题');
+  let swallowed=false;
+  listeners.get('click')({detail:1,composedPath:()=>[root],preventDefault(){},stopImmediatePropagation(){swallowed=true}});
+  assert.ok(swallowed);
+  find('wrong').click();
+  assert.equal(find('choices').children[0].attrs['aria-pressed'],'true');
+  find('action').click();
+  find('wrong').click();
+  find('choices').children[1].click();
+  find('keys').click();
+  for(const k of ['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a','b','a'])root.key(k);
+  assert.equal(find('wrong').title,'返回练习');
+  assert.equal(find('count').textContent,'01 / 01');
+  find('wrong').click();
+  assert.equal(find('wrong').title,'返回全部题目');
+  assert.equal(find('choices').children[1].attrs['aria-pressed'],'true');
+  stroke(false);
+  assert.equal(find('wrong').title,'返回练习');
+  assert.equal(find('count').textContent,'01 / 01');
+  p.dialog.close();
+  assert.equal(listeners.size,0);
+  assert.equal(root.events.pointerdown,undefined);
+  p.onunload();
+});

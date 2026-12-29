@@ -2,7 +2,7 @@
 const {keyset,secret}=require('./session');
 
 // Event ownership is per modal, including a modal attached to another document.
-function bindPracticeKeys(root,app,{inactive,submit,choose,flip,open,showKeys,panel,disposed}){
+function bindPracticeKeys(root,app,{inactive,submit,choose,flip,showHistory,showKeys,panel,disposed}){
   const doc=root.ownerDocument,state=app.state;
   let seq=[];
   // One Space press belongs to one view. Read the selection on release,
@@ -50,7 +50,7 @@ function bindPracticeKeys(root,app,{inactive,submit,choose,flip,open,showKeys,pa
       }
       take();if(e.repeat)return;
       const part=secret(seq,k);seq=part.seq;
-      if(part.match)open('history',app.bank.id,true);
+      if(part.match)showHistory();
       return;
     }
     if(['ArrowLeft','ArrowRight','PageUp','PageDown'].includes(k)){

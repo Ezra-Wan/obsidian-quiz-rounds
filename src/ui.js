@@ -1,6 +1,7 @@
 'use strict';
 const {practice,layouts}=require('./session');
 const {orderMenu}=require('./order-menu');
+const {bindHistoryLoop}=require('./history-loop');
 const {bindPracticeKeys}=require('./shortcuts');
 const {quizSnapshot,quizDispatch}=require('./quiz-presenter');
 const {renderSkin,unmountSkin}=require('./skin-renderer');
@@ -130,8 +131,11 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     if(!app.changeOrder(order))return;
     keys.reset();panel=false;hints?.mode(app.order);changed(true);startTimer();
   }
+  function showHistory(){
+    if(!disposed&&app.mode!=='history')open('history',app.bank.id,true);
+  }
   function toggleWrong(){
-    if(app.mode==='history')return open(app.order);
+    if(app.mode==='history')return open(state.mode==='wrong'?'wrong':app.order);
     keys.reset();app.toggleWrong();panel=false;changed(true);startTimer();
   }
   function layout(name){state.layout=name;hints?.layout(name);keys.reset();changed()}
@@ -149,6 +153,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     return node;
   }
   function draw(reset=false) {
+    historyLoop.cancel();
     const scroll=reset ? 0 : root.scrollTop;
     clearExplanation?.();clearExplanation=undefined;
     clearOrder?.();clearOrder=undefined;
@@ -325,8 +330,9 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     el(root,'div','yp-warning',warning).setAttribute('role','alert');
     root.focus({preventScroll:true});root.scrollTop=scroll;
   }
-  const keys=bindPracticeKeys(root,app,{inactive,submit,choose,flip,open,showKeys,panel:()=>panel,disposed:()=>disposed});
+  const keys=bindPracticeKeys(root,app,{inactive,submit,choose,flip,showHistory,showKeys,panel:()=>panel,disposed:()=>disposed});
   const {cancelSpace}=keys;
+  const historyLoop=bindHistoryLoop(root,showHistory,()=>{keys.reset();inactive()});
   const release=host.skins?.api.subscribe(()=>{if(!disposed){keys.reset();panel=false;draw()}});
   draw(true);startTimer();
   return ()=>{disposed=true;
@@ -334,7 +340,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     inactive();
     for(const item of media.values())item.dispose();
     media.clear();
-    clearOrder?.();clearKeys?.();keys.dispose();release?.();unmountSkin(root);
+    clearOrder?.();clearKeys?.();historyLoop.dispose();keys.dispose();release?.();unmountSkin(root);
     root.replaceChildren()};
 }
 module.exports={mount};

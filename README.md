@@ -35,7 +35,7 @@
 | 翻题 | 用 `←`、`→` 翻页，按空格回到当前题。翻页保留草稿。 |
 | 重练错题 | 拨到错题本，数字是剩余错题数，红色进度显示它们占组内总题量的比例。点数字看分布，点播放键重练。 |
 
-顺序、随机、混合三种模式分别保留进度。混合模式偶尔会重复已答过的题。错题多次答对后移出错题本。
+答题框右上角的顺序图标可切换「顺序、随机、混合」。旁边的错题本只切换出题范围。每种顺序分别保留普通练习和错题重练进度。混合模式偶尔会重复已答过的题。错题多次答对后移出错题本。
 
 **管理分组**　点「＋」新建，双击组名直接改名。右键组名可编辑或删除组。删除组会保留笔记和答题记录。
 
@@ -54,7 +54,7 @@
 <details>
 <summary>从源码构建和检查题库</summary>
 
-使用 Node.js 24 在仓库根目录运行 `node build.js`，将生成的 `dist/yiji-practice/` 放进插件目录。运行 `node --test --test-isolation=none tests/*.test.js` 执行测试。设置环境变量 `RECALL_ROUNDS_ENTRY` 指向 Recall Rounds 的 `main.js` 可加测联动。
+使用 Node.js 24 运行 `npm test` 检查，`npm run package` 创建安装包。生成的插件目录是 `dist/yiji-practice/`。详见[开发说明和皮肤接口](DEVELOPMENT.md)。
 
 在安装目录运行 `node main.js --check "题库.md" --summary` 可只读核对识别数量。给本地 AI 使用的导入规则见 [SKILL.md](SKILL.md)。
 

@@ -1,17 +1,17 @@
 .modal.yp-modal { width: min(760px, 94vw); max-width: 94vw; max-height: 92vh; padding: 0; overflow: hidden; }
-.yp-modal .modal-close-button { top: 14px; right: 12px; }
 .yp-modal .modal-content { padding:0; margin:0; }
 .yp {
-  --yp-fg: var(--text-normal,#202c2b);
-  --yp-sub: var(--text-muted,#67736e);
-  --yp-line: var(--background-modifier-border,#d9dfdb);
-  --yp-bg: var(--background-primary,#fffefa);
+  --yp-fg:var(--rr-text,var(--text-normal,#202c2b));
+  --yp-sub:var(--rr-muted,var(--text-muted,#67736e));
+  --yp-line:var(--rr-line,var(--background-modifier-border,#d9dfdb));
+  --yp-bg:var(--rr-bg,var(--background-primary,#fffefa));
   --yp-wash: var(--background-secondary,#f4f5f0);
-  --yp-accent: var(--interactive-accent,#156c5d);
-  --yp-yes: var(--text-success,#20714b);
-  --yp-no: var(--text-error,#b93d30);
-  --yp-r: 8px;
-  --yp-pad: clamp(20px,4.5vw,44px);
+  --yp-accent:var(--rr-solid,var(--interactive-accent,#156c5d));
+  --yp-yes:var(--rr-correct,var(--text-success,#20714b));
+  --yp-no:var(--rr-wrong,var(--text-error,#b93d30));
+  --yp-r:var(--rr-radius,8px);
+  --yp-pad:var(--rr-pad,clamp(16px,5.25cqi,40px));
+  --yp-hit:var(--rr-hit,32px);
   width:100%; color:var(--yp-fg); line-height:1.6;
   background:var(--yp-bg); overflow:auto; max-height:90vh; overscroll-behavior:contain;
   outline:0; container-type:inline-size; font-family:var(--font-interface, "Microsoft YaHei UI",sans-serif);
@@ -28,31 +28,81 @@
 .yp button:hover,.yp select:hover {box-shadow:none;background-color:var(--yp-wash)}
 .yp button:disabled {cursor:default;opacity:1;}
 .yp :is(button,select):focus-visible {outline:2px solid var(--yp-accent);outline-offset:3px;}
-.yp .yp-tools {
-  display:flex; align-items:center; gap:13px; padding:17px var(--yp-pad);
-  font-size:14px; color:var(--yp-sub);
+/* The title, question label and stem share an inset. The icon sits inside a larger target. */
+/* Obsidian 1.16 uses a direct modal-header-button. Scope the override to this dialog. */
+.modal.yp-modal:has(.yp .yp-close,.yp>.rr-custom-view) > :is(.modal-close-button,.modal-header-button:has(.lucide-x)){display:none}
+.modal.yp-modal > .modal-header:has(.modal-title:empty){display:none}
+.yp .yp-tools{
+  display:flex;align-items:center;gap:var(--size-4-1,4px);
+  padding:var(--size-4-3,12px) calc(var(--yp-pad) - var(--size-4-2,8px)) var(--size-4-3,12px) var(--yp-pad);
+  font-size:var(--font-ui-small,13px);line-height:var(--line-height-tight,1.3);color:var(--yp-sub);
 }
-.yp-modal .yp .yp-tools {padding-right:54px;}
-.yp .yp-bank { flex:1;min-width:0; color:var(--yp-fg); font-weight:600; }
-.yp .yp-select { font-size:14px; max-width:100%; padding:5px 4px; text-overflow:ellipsis; appearance:auto; white-space:nowrap; }
-.yp .yp-select option {background:var(--yp-bg);color:var(--yp-fg);}
-.yp .yp-bank .yp-select {margin-left:-5px;}
-.yp .yp-keys {width:32px;height:32px;padding:0;color:var(--yp-sub);}
-.yp .yp-key-icon {display:grid;grid-template-columns:repeat(3,3px);gap:1.5px;padding:2px; border:1px solid currentColor;border-radius:3px;}
-.yp .yp-key-icon i {display:block; height:1.5px;background:currentColor;border-radius:1px;}
-.yp .yp-key-icon i:last-child {grid-column:1/4;}
-.yp .yp-keys[aria-expanded=true] {color:var(--yp-accent);background:var(--yp-wash);}
+.yp .yp-bank{display:flex;align-items:center;flex:1 1 auto;min-width:0;gap:var(--size-4-2,8px);color:var(--yp-fg)}
+.yp .yp-book,.yp .yp-bank .yp-select{
+  font-size:var(--rr-title,var(--font-ui-medium,15px));font-weight:var(--font-semibold,600);line-height:1.4;
+  min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+}
+.yp .yp-select{font-size:var(--font-ui-small,13px);max-width:100%;white-space:nowrap;text-overflow:ellipsis}
+.yp .yp-select option{background:var(--yp-bg);color:var(--yp-fg)}
+.yp .yp-tools :is(.yp-order-trigger,.yp-wrong,.yp-keys,.yp-close){
+  flex:0 0 var(--yp-hit);width:var(--yp-hit);height:var(--yp-hit);padding:0;color:var(--yp-sub)
+}
+.yp .yp-tools svg{display:block;flex:none;pointer-events:none;width:var(--rr-icon,max(18px,var(--icon-m,18px)));height:var(--rr-icon,max(18px,var(--icon-m,18px)));stroke-width:var(--icon-m-stroke-width,1.75)}
+.yp .yp-tools .yp-wrong{color:var(--rr-warning,var(--text-warning,var(--color-orange,#d08a42)))}
+.yp .yp-tools :is(.yp-wrong,.yp-keys)[aria-pressed=true],.yp .yp-tools .yp-keys[aria-expanded=true]{
+  background:var(--yp-wash);background:color-mix(in srgb,currentColor 14%,transparent)
+}
+.yp .yp-keys[aria-expanded=true]{color:var(--yp-accent)}
+/* Optical sizes are independent from the pointer/touch boxes. The Lucide
+   book spans 20/24 units vertically, while the close glyph spans only 12/24. */
+.yp .yp-tools .yp-wrong svg{width:calc(var(--rr-icon,18px) - 2px);height:calc(var(--rr-icon,18px) - 2px);stroke-width:2;transform:translateX(.25px)}
+.yp .yp-tools .yp-keys svg{width:calc(var(--rr-icon,18px) + 1px);height:calc(var(--rr-icon,18px) + 1px)}
+.yp .yp-tools .yp-close svg{width:calc(var(--rr-icon,18px) + 2px);height:calc(var(--rr-icon,18px) + 2px);transform:translateY(.35px)}
+.yp .yp-practice{display:flex;align-items:center;gap:var(--size-4-1,4px);flex:none;justify-self:start}
+.yp .yp-order{position:relative;flex:none}
+.yp .yp-tools .yp-order-trigger[aria-expanded=true]{background:var(--yp-wash);color:var(--yp-fg)}
+.yp .yp-tools .yp-order-trigger:disabled{opacity:.5}
+.yp .yp-order-menu{
+  position:absolute;z-index:6;inset-block-start:calc(100% + 6px);inset-inline-end:0;
+  width:max-content;min-width:124px;max-width:calc(100cqi - 12px);padding:4px;
+  border:1px solid var(--yp-line);border-radius:var(--radius-m,9px);
+  background:var(--background-secondary,var(--yp-bg));box-shadow:var(--shadow-s,0 4px 16px #0002);
+  max-height:min(60vh,calc(100dvh - 124px));overflow:auto;
+}
+.yp .yp-order-menu .yp-order-entry{
+  display:grid;grid-template-columns:auto minmax(2em,1fr) 15px;align-items:center;gap:8px;
+  min-height:max(var(--yp-hit),36px);width:100%;padding:4px 9px;color:var(--yp-fg);
+  font-size:max(14px,var(--font-ui-small,13px));line-height:1.35;text-align:start;white-space:nowrap;
+}
+.yp .yp-tools .yp-order-entry[aria-checked=true]{color:var(--text-accent,var(--yp-accent))}
+.yp .yp-tools .yp-order-entry:hover{background:var(--background-modifier-hover,#8882)}
+.yp .yp-order-check svg{width:15px;height:15px;stroke-width:2}
+.yp .yp-order-entry:focus-visible{outline:2px solid var(--yp-accent);outline-offset:-2px}
+.yp .yp-divider{height:var(--size-4-4,16px);width:1px;background:var(--yp-line);margin:0 var(--size-4-2,8px)}
+.yp .yp-tools button:hover{color:var(--yp-fg)}
+@container (max-width:478px){
+  .yp .yp-divider{display:none}
+  .yp .yp-practice{gap:0}
+  .yp .yp-bank {gap:var(--size-4-1,4px)}
+}
+@container (max-width:358px){
+  .yp .yp-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0;padding-block:var(--size-4-1,4px)}
+  .yp .yp-bank{grid-area:1 / 1 / 2 / 3}
+  .yp .yp-close{grid-area:1 / 3}
+  .yp .yp-keys{grid-area:2 / 3}
+  .yp .yp-practice{grid-area:2 / 1 / 3 / 3;margin-inline-start:-8px}
+}
 .yp .yp-line {height:2px;background:var(--yp-line);}
 .yp .yp-progress {height:100%; background:var(--yp-accent);transition:width 160ms;}
 .yp .yp-panel {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px; padding:5px var(--yp-pad) 18px;}
 .yp .yp-presets {display:flex;padding:3px;gap:2px;background:var(--yp-wash);border-radius:8px;}
 .yp .yp-preset {padding:6px 13px;font:500 14px/1.5 var(--font-monospace,Consolas,monospace);color:var(--yp-sub);}
 .yp .yp-preset[aria-pressed=true] {background:var(--yp-bg); color:var(--yp-fg);box-shadow:0 1px 3px #1112;}
-.yp .yp-body {padding:32px var(--yp-pad) 36px;}
-.yp .yp-meta {display:flex;align-items:center;justify-content:space-between;color:var(--yp-sub);font-size:13px;margin-bottom:14px;}
-.yp .yp-kind {font-weight:600;color:var(--yp-accent);letter-spacing:.06em;}
+.yp .yp-body {padding:24px var(--yp-pad) 32px;}
+.yp .yp-meta {display:flex;align-items:center;justify-content:space-between;color:var(--yp-sub);font-size:var(--font-ui-small,13px);margin-bottom:12px;}
+.yp .yp-kind {font-weight:var(--font-semibold,600);color:var(--rr-accent,var(--yp-accent));letter-spacing:normal;}
 .yp .yp-count {font-variant-numeric:tabular-nums;letter-spacing:.04em;}
-.yp .yp-stem {font-family:var(--font-text,"Microsoft YaHei","PingFang SC",sans-serif); letter-spacing:.01em; font-size:clamp(19px,3.6cqw,24px); line-height:1.65; margin:0 0 26px; color:var(--yp-fg); font-weight:600; overflow-wrap:anywhere;white-space:pre-wrap;}
+.yp .yp-stem {font-family:var(--font-text,"Microsoft YaHei","PingFang SC",sans-serif); letter-spacing:.01em; font-size:var(--rr-stem,var(--font-ui-large,20px)); line-height:1.55; margin:0 0 24px; color:var(--yp-fg); font-weight:600; overflow-wrap:anywhere;white-space:pre-wrap;}
 .yp .yp-choices {display:grid; grid-template-columns:minmax(0,1fr); gap:10px;}
 .yp .yp-choice {
   display:flex;gap:16px;align-items:center;justify-content:flex-start;
@@ -125,8 +175,6 @@
 .yp .yp-endbuttons, .yp .yp-end>.yp-action {margin-top:24px;}
 .yp .yp-endbuttons {display:flex;gap:16px;align-items:center;flex-wrap:wrap;}
 @container (max-width:500px) {
-  .yp .yp-tools {padding-top:14px;padding-bottom:14px;gap:4px;font-size:13px;}
-  .yp .yp-select {font-size:13px;}
   .yp .yp-body {padding-top:24px;padding-bottom:25px;}
   .yp .yp-stem {margin-bottom:20px;}
   .yp .yp-choice {padding:11px 12px;min-height:50px;gap:12px;font-size:15px;}
@@ -143,11 +191,8 @@
 
 .yp-modal .modal-content:not(.yp) {padding:32px 44px;}
 .yp .yp-choice.is-right:disabled:hover,.yp .yp-choice.is-miss:disabled:hover {background:color-mix(in srgb,var(--mark) 7%,var(--yp-bg));}
-.yp .yp-tools {flex-wrap:nowrap;}
-.yp .yp-keys {flex-shrink:0;}
-.yp .yp-book {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
 
-.yp .yp-nav {display:flex;align-items:center;gap:7px;margin:-5px -8px -5px auto;}
+.yp .yp-nav {display:flex;align-items:center;gap:4px;margin:-4px -8px -4px auto;}
 .yp .yp-count {white-space:nowrap;}
 .yp .yp-turn,.yp .yp-home {width:32px;height:32px;color:var(--yp-fg);}
 .yp .yp-home {color:var(--text-accent,var(--yp-accent));}
@@ -163,14 +208,14 @@
 .yp .yp-yours {color:var(--yp-fg);}
 @container (max-width:400px) {
   .yp .yp-nav {gap:3px;}
-  .yp .yp-meta {font-size:12px;}
+  .yp .yp-meta {font-size:var(--font-ui-small,13px);}
 }
 
 /* Keep the response and the first lines of a solution together on short displays. */
 @media (max-height:800px) {
   .yp .yp-tools {padding-block:12px;}
   .yp .yp-body {padding-block:20px;}
-  .yp .yp-stem {font-size:clamp(19px,3.3cqw,22px);margin-bottom:18px;}
+  .yp .yp-stem {font-size:var(--rr-stem,var(--font-ui-large,20px));margin-bottom:16px;}
   .yp .yp-choice {min-height:50px;padding-block:10px;}
   .yp .yp-foot {margin-top:18px;}
   .yp .yp-explanation {margin-top:14px;padding-top:10px;}
@@ -219,19 +264,19 @@ body .workspace-leaf-content .sv-panel{
   container:study / size;box-sizing:border-box;display:flex;flex-direction:column;flex:1 1 auto;
   min-width:0;min-height:0;height:100%;overflow:hidden;padding:0;gap:0;
   font:var(--sv-size,14px)/1.4 var(--font-interface);font-variant-numeric:tabular-nums;
-  --sv-surface:var(--background-primary-alt,var(--background-primary));--sv-pad:14px;
-  --sv-divider:var(--divider-color,var(--background-modifier-border));
+  --sv-surface:var(--rr-group-bg,var(--background-primary-alt,var(--background-primary)));--sv-pad:14px;
+  --sv-divider:var(--rr-group-line,var(--divider-color,var(--background-modifier-border)));
   color:var(--text-normal);background:var(--sv-surface);
-  --sv-warm:#a45018;--sv-mint:#108568;--sv-purple:#6746df;--sv-on:#fff;
+  --sv-warm:var(--rr-warning,#a45018);--sv-mint:var(--rr-recall,#108568);--sv-purple:var(--rr-quiz,#6746df);--sv-on:#fff;
 }
 /* In a split editor the adjacent note already uses the primary surface. */
 body .mod-root .workspace-leaf-content .sv-panel{
-  --sv-surface:var(--background-secondary);background-color:var(--sv-surface)
+  --sv-surface:var(--rr-group-bg,var(--background-secondary));background-color:var(--sv-surface)
 }
 .mod-root .sv-native-tab{--tab-background-active:var(--background-secondary)}
 .mod-sidedock .sv-native-bar{--sidebar-tab-container-background:var(--background-primary-alt,var(--background-primary))}
 .theme-dark .workspace-leaf-content .sv-panel{
-  --sv-warm:#efb581;--sv-mint:#46d5a3;--sv-purple:#ad99fc;--sv-on:#272727;
+  --sv-warm:var(--rr-warning,#efb581);--sv-mint:var(--rr-recall,#46d5a3);--sv-purple:var(--rr-quiz,#ad99fc);--sv-on:#272727;
 }
 .sv-panel :is(h2,h3,strong,summary),.sv-prefs :is(h2,h3){font-family:var(--font-interface)}
 .sv-panel [hidden],.sv-prefs [hidden]{display:none!important}
@@ -934,7 +979,8 @@ body.is-mobile .sv-prefs :is(.sv-color,.sv-pref-choices button,.sv-pref-tabs but
 
 /* Touch-first quiz controls. Hardware keyboards can still use all shortcuts. */
 body.is-mobile .modal.yp-modal{max-height:calc(100vh - 36px);max-height:calc(100dvh - 36px)}
-body.is-mobile .yp-modal .yp .yp-tools{padding-block:7px;min-height:56px;padding-inline-end:54px}
+body.is-mobile .yp-modal .yp{--yp-hit:max(44px,var(--rr-hit,44px))}
+body.is-mobile .yp-modal .yp .yp-tools{padding-block:8px;min-height:60px}
 body.is-mobile .yp-modal .yp .yp-keys{min-width:44px;min-height:44px;padding:0}
 body.is-mobile .yp-modal .yp button{touch-action:manipulation}
 body.is-mobile .yp-modal .yp :is(.yp-turn,.yp-home){width:44px;height:44px}
@@ -946,10 +992,31 @@ body.is-mobile .yp-modal .yp .yp-action{min-width:102px}
   body.is-mobile .yp-modal .yp .yp-foot{margin-top:18px}
 }
 @media (max-width:520px){
-  body.is-mobile .yp-modal .yp .yp-tools{gap:3px;padding-inline-end:43px}
+  body.is-mobile .yp-modal .yp .yp-tools{gap:2px}
   body.is-mobile .yp-modal .yp .yp-foot{flex-wrap:wrap}
   body.is-mobile .yp-modal .yp .yp-action{margin-inline-start:auto}
 }
 @supports not (color:color-mix(in srgb,red 10%,transparent)){
   .yp .yp-choice:is(.is-picked,.is-right,.is-miss),.yp .yp-forget[aria-pressed=true]{border-color:var(--mark)}
+}
+/* Rounds v1. Keep the host tab, settings and recovery outside custom group markup. */
+.sv-panel .sv-sections.rr-custom-groups:not(.sv-detail) > .sv-section{display:none}
+.sv-panel .rr-groups{flex:1;min-width:0;max-height:100%;overflow:auto}
+.sv-panel .rr-skin-picker,.sv-pref-control .rr-skin-picker{max-width:100%;text-overflow:ellipsis}
+[data-rounds-view]{--rr-text:var(--text-normal);--rr-muted:var(--text-muted);--rr-line:var(--background-modifier-border);--rr-accent:var(--text-accent);--rr-bg:var(--background-primary);--rr-wrong:var(--text-error);--rr-correct:var(--text-success)}
+/* iPad and touch. Keep the visual ink compact within 44px targets. */
+body.is-mobile .yp-modal .yp{--rr-title:max(17px,var(--font-ui-medium,15px));--rr-icon:20px;--rr-stem:max(21px,var(--font-ui-large,20px),calc(var(--font-text-size,16px)*1.25))}
+body.is-mobile .yp-modal .yp .yp-tools{font-size:max(15px,var(--font-ui-small,13px));padding-inline-end:calc(var(--yp-pad) - 12px)}
+body.is-mobile .yp-modal .yp .yp-order-menu{min-width:136px}
+body.is-mobile .yp-modal .yp .yp-order-entry{font-size:max(16px,var(--font-ui-small,13px))}
+body.is-mobile .yp-modal .yp .yp-meta{font-size:max(15px,var(--font-ui-small,13px))}
+body.is-mobile .yp-modal .yp .yp-nav{margin-inline-end:-12px}
+body.is-mobile .yp-modal .yp .yp-choice{font-size:max(17px,var(--font-text-size,16px))}
+body.is-mobile .yp-modal .yp :is(.yp-action,.yp-forget){font-size:max(16px,var(--font-ui-medium,15px))}
+@container (max-width:340px){
+  body.is-mobile .yp-modal .yp .yp-tools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0;padding-block:4px}
+  body.is-mobile .yp-modal .yp .yp-bank{grid-area:1 / 1 / 2 / 3}
+  body.is-mobile .yp-modal .yp .yp-close{grid-area:1 / 3}
+  body.is-mobile .yp-modal .yp .yp-keys{grid-area:2 / 3}
+  body.is-mobile .yp-modal .yp .yp-practice{grid-area:2 / 1 / 3 / 3;margin-inline-start:-8px}
 }

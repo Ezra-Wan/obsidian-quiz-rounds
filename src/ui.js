@@ -1,10 +1,13 @@
 'use strict';
-const {practice,layouts,modes,keyset,secret}=require('./session');
+const {practice,layouts}=require('./session');
+const {orderMenu}=require('./order-menu');
+const {bindPracticeKeys}=require('./shortcuts');
+const {quizSnapshot,quizDispatch}=require('./quiz-presenter');
+const {renderSkin,unmountSkin}=require('./skin-renderer');
 
 const {createTimer}=require('./latency');
-const {optionLabel}=require('./question-text');
-function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hints){
-  let clearExplanation;
+function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hints,host={}){
+  let clearExplanation,clearOrder,clearKeys;
   const doc=root.ownerDocument;
   const app=practice(banks,data);
   const {state}=app;
@@ -23,12 +26,17 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
       .then(done=>{if(done.every(Boolean))start()});
     else start();
   };
-  let panel=false, seq=[], disposed=false, revision=0, warning='';
+  let panel=false, disposed=false, revision=0, warning='';
   root.classList.add('yp');
   root.tabIndex=-1;
   function el(parent,tag,cls,text){
     const node=doc.createElement(tag);
     node.className=cls;
+    const role=cls.split(' ')[0].slice(3);
+    if(role)node.setAttribute('data-rounds-part',role);
+    const action=({wrong:'wrong',keys:'keys',close:'close',forget:'unknown',choice:'choice',
+      home:'home',turn:cls.includes('yp-prev')?'prev':'next'})[role];
+    if(action)node.setAttribute('data-action',action);
     if(text!=null)node.textContent=text;
     parent.appendChild(node);
     return node;
@@ -63,14 +71,14 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     commit().catch(()=>{
       if(!disposed && n===revision){
         warning='进度暂未保存，请检查本地存储。';
-        root.querySelector('.yp-warning').textContent=warning;
+        (root.querySelector('.yp-warning')||el(root,'div','yp-warning')).textContent=warning;
       }
     });
     draw(next);
   }
   function open(mode,id=app.bank.id,again=false){
     cancelSpace();
-    app.open(id,mode,again); hints?.mode(mode); panel=false; seq=[]; changed(true); startTimer();
+    app.open(id,mode,again); hints?.mode(mode); panel=false; keys.reset(); changed(true); startTimer();
   }
   function choose(index){
     if(app.page().kind!=='live'||app.run.result)return;
@@ -115,87 +123,40 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     root.scrollTop+=Math.min(available,overflow);
   }
   function showKeys(on){
-    cancelSpace();inactive();panel=on;seq=[];draw();
+    cancelSpace();inactive();panel=on;keys.reset();draw();
   }
-  // One Space press belongs to one view. Read the selection on release,
-  // never on a timer. Option changes redraw the view but keep the press.
-  let spaceHeld=false;
-  const heldOptions=new Set();
-  const isSpace=e=>e.key===' '||e.code==='Space';
-  const keyId=e=>e.code||e.key.toUpperCase();
-  function cancelSpace(){
-    if(!spaceHeld)return;
-    spaceHeld=false;
-    root.classList.remove('yp-space-held');
+
+  function changeOrder(order){
+    if(!app.changeOrder(order))return;
+    keys.reset();panel=false;hints?.mode(app.order);changed(true);startTimer();
   }
-  function loseFocus(){
-    cancelSpace();
-    heldOptions.clear();
-    inactive();
+  function toggleWrong(){
+    if(app.mode==='history')return open(app.order);
+    keys.reset();app.toggleWrong();panel=false;changed(true);startTimer();
   }
-  function focusOut(e){
-    if(e.relatedTarget&&!root.contains(e.relatedTarget))loseFocus();
+  function layout(name){state.layout=name;hints?.layout(name);keys.reset();changed()}
+  const dispatch=quizDispatch(app,{choose,submit,flip,home:returnToCurrent,layout,
+    order:changeOrder,wrong:toggleWrong,menu:host.menu||(()=>false),close:()=>host.close?.(),
+    restart:()=>open(app.mode,app.bank.id,true)});
+  function paintIcon(node,id){
+    if(host.setIcon)host.setIcon(node,id);
+    if(!node.firstChild)node.textContent=({keyboard:'⌨','book-x':'☒',history:'↶',x:'×','list-ordered':'☷',shuffle:'⤨',layers:'▱',check:'✓'})[id]||'';
   }
-  function passThrough(e){
-    return e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey||e.shiftKey||e.isComposing||e.keyCode===229||
-      e.target.closest?.('input,select,textarea,[contenteditable]:not([contenteditable="false"]),.yp-explanation summary,.yp-note a,.yp-note button');
-  }
-  function keyup(e){
-    heldOptions.delete(keyId(e));
-    if(!spaceHeld||!isSpace(e))return;
-    cancelSpace();
-    if(disposed||panel||passThrough(e)||doc.hidden||doc.hasFocus?.()===false)return;
-    e.preventDefault();e.stopPropagation();
-    submit();
-  }
-  function keydown(e) {
-    if(passThrough(e)||e.key==='Tab'||e.key==='Escape'&&!panel){
-      cancelSpace();return;
-    }
-    const k=e.key.length===1?e.key.toUpperCase():e.key;
-    const take=()=>{e.preventDefault();e.stopPropagation()};
-    if(panel) {
-      if(k==='Escape'){take(); showKeys(false);return}
-      if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','B','A'].includes(k)){
-        if(k!=='Shift')seq=[];
-        return;
-      }
-      take();if(e.repeat)return;
-      const part=secret(seq,k);seq=part.seq;
-      if(part.match)open('history',app.bank.id,true);
-      return;
-    }
-    if(['ArrowLeft','ArrowRight','PageUp','PageDown'].includes(k)){
-      take();if(!e.repeat)flip(k==='ArrowLeft'||k==='PageUp'?-1:1);
-      return;
-    }
-    const {q,kind}=app.page();
-    if(!q)return;
-    if(isSpace(e)){
-      if(e.target.closest?.('.yp-tools button,.yp-nav button,.yp-away'))return;
-      take();
-      if(!e.repeat&&!spaceHeld&&!doc.hidden&&doc.hasFocus?.()!==false){
-        spaceHeld=true;
-        root.classList.add('yp-space-held');
-      }
-      return;
-    }
-    if(kind!=='live'||k.length!==1)return;
-    const {keys,unknown}=keyset(state.layout,q.options.length);
-    const i=keys.indexOf(k);
-    if(i<0 && k!==unknown)return;
-    take();
-    const id=keyId(e);
-    if(e.repeat||heldOptions.has(id))return;
-    heldOptions.add(id);
-    if(!app.run.result)choose(i);
+  function iconButton(parent,cls,glyph,label,run){
+    const node=button(parent,cls,null,run);
+    node.setAttribute('aria-label',label);node.title=label;
+    paintIcon(node,glyph);
+    return node;
   }
   function draw(reset=false) {
     const scroll=reset ? 0 : root.scrollTop;
     clearExplanation?.();clearExplanation=undefined;
+    clearOrder?.();clearOrder=undefined;
+    clearKeys?.();clearKeys=undefined;
+    unmountSkin(root);
     root.replaceChildren();
     const {bank,run,mode,wrong}=app, {round}=run;
-    const {q,kind,index,extra,result,selected,unknown,canPrev,canNext}=app.page();
+    const {q,kind,index,extra,result,unknown,canPrev,canNext}=app.page();
     const past=kind==='past', future=kind==='future', browsing=past||future;
     // A selection redraws the controls. Reuse loaded fields on this page so
     // MathJax and image loads survive keyboard input without flashing.
@@ -214,51 +175,84 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
       if(rendering)media.set(slot,{...rendering,host,id:q.id,source:q.path,text});
       return host;
     }
+    const skin=host.skins?.current();
+    const publicState=quizSnapshot(app);
+    root.setAttribute('data-mode',app.order);
+    root.setAttribute('data-wrong-only',String(mode==='wrong'));
+    root.setAttribute('data-state',kind);
+    root.setAttribute('data-result',result||'');
+    function richField(node,key,values){
+      if(!q)return false;
+      if(key==='solution'&&result&&q.explanation&&renderExplanation){
+        node.textContent=values.solution;
+        clearExplanation=renderExplanation(node,q);
+        return true;
+      }
+      const option=key==='text'&&Number.isInteger(values.index);
+      if(!renderMedia||key!=='stem'&&!option)return false;
+      const slot=option?values.index:'stem';
+      field(node,'span',option?'yp-option':'yp-question',values[key],slot);
+      return true;
+    }
+    if(renderSkin(root,skin,'quiz',publicState,dispatch,richField)){
+      for(const item of old.values())item.dispose();
+      if(warning)el(root,'div','yp-warning',warning).setAttribute('role','alert');
+      root.focus({preventScroll:true});root.scrollTop=scroll;
+      return;
+    }
     const bar=el(root,'header','yp-tools');
     const tools=el(bar,'div','yp-bank');
     if(banks.length>1){
       select(tools,'选择题库',banks.map(b=>[b.id,b.name+' · '+b.questions.length]),bank.id,id=>open(mode==='history'?'order':mode,id));
-    } else el(tools,'span','yp-book',bank.name);
-    select(bar,'刷题模式',Object.entries(modes).filter(([m])=>m!=='history'||mode==='history').map(([m,t])=>[m,m==='wrong'?t+' · '+wrong:t]),mode,m=>open(m));
-    const shortcut=button(bar,'yp-keys',null,()=>showKeys(!panel));
-    shortcut.setAttribute('aria-label','键位设置');
+    }else{
+      const title=el(tools,'span','yp-book',bank.name);
+      title.title=bank.name;
+    }
+    const practice=el(bar,'div','yp-practice');
+    practice.setAttribute('role','group');practice.setAttribute('aria-label','练习');
+    clearOrder=orderMenu(practice,{el,iconButton,paintIcon,initial:app.order,disabled:mode==='history',
+      onOpen:dismiss=>{keys.reset();inactive();return host.onEscape?.(dismiss)},choose:key=>dispatch('mode',key)});
+    const wrongLabel=mode==='history'?'返回练习':mode==='wrong'?'返回全部题目':'错题本';
+    const wrongKey=iconButton(practice,'yp-wrong',mode==='history'?'history':'book-x',wrongLabel,()=>dispatch('wrong'));
+    wrongKey.setAttribute('aria-pressed',String(mode==='wrong'||mode==='history'));
+    wrongKey.title=wrongLabel+(mode==='wrong'||mode==='history'?'':' · '+wrong);
+    el(bar,'i','yp-divider').setAttribute('aria-hidden','true');
+    const shortcut=iconButton(bar,'yp-keys','keyboard','键位设置',()=>showKeys(!panel));
     shortcut.setAttribute('aria-expanded',String(panel));
-    shortcut.title='键位设置';
-    const icon=el(shortcut,'span','yp-key-icon');
-    for(let i=0;i<7;i++)el(icon,'i','');
+    if(host.close)iconButton(bar,'yp-close','x','关闭',host.close);
     if(panel){
+      clearKeys=host.onEscape?.(()=>showKeys(false));
       const row=el(root,'div','yp-panel');
       const group=el(row,'div','yp-presets');
       for(const name of Object.keys(layouts)){
-        const btn=button(group,'yp-preset',name,()=>{state.layout=name;hints?.layout(name);seq=[];changed()});
+        const btn=button(group,'yp-preset',name,()=>layout(name));
         btn.setAttribute('aria-pressed',String(state.layout===name));
       }
       button(row,'yp-link','完成',()=>showKeys(false));
     }
     const line=el(root,'div','yp-line');
-    const done=Math.min(round.total,round.done+Number(!!run.result && !round.extra));
-    el(line,'div','yp-progress').style.width=(round.total?100*done/round.total:0)+'%';
+    el(line,'div','yp-progress').style.width=100*publicState.progress+'%';
     const body=el(root,'section','yp-body');
     if(!q) {
       const end=el(body,'section','yp-end');
+      el(end,'h2','yp-stem',publicState.stem);
       if(!round.total){
-        el(end,'h2','yp-stem',mode==='history'?'还没有历史错题':'错题本是空的');
         el(end,'p','yp-caption',mode==='history'?'答错过的题会留在这里。':'错题多次答对后会自动移出。');
-        button(end,'yp-action','回到顺序练习',()=>open('order'));
+        button(end,'yp-action','返回练习',()=>dispatch('wrong')).setAttribute('data-action','wrong');
       }else{
-        el(end,'h2','yp-stem','这一轮练完了');
-        el(end,'p','yp-endtext','共作答 '+run.seen+' 次，答对 '+run.correct+' 次。');
+        el(end,'p','yp-endtext',publicState.summary);
         const btns=el(end,'div','yp-endbuttons');
-        if(canPrev)button(btns,'yp-link yp-review','答题记录',()=>flip(-1));
-        if(wrong) button(btns,'yp-action','练错题 · '+wrong,()=>open('wrong',bank.id,mode==='wrong'));
-        if(mode!=='wrong') button(btns,wrong?'yp-link':'yp-action','再来一轮',()=>open(mode,bank.id,true));
-        else button(btns,wrong?'yp-link':'yp-action','回到顺序练习',()=>open('order'));
+        if(canPrev)button(btns,'yp-link yp-review','答题记录',()=>dispatch('prev')).setAttribute('data-action','prev');
+        if(wrong){
+          const action=mode==='wrong'?'restart':'wrong';
+          button(btns,'yp-action','练错题 · '+wrong,()=>dispatch(action)).setAttribute('data-action',action);
+        }
+        if(mode!=='wrong') button(btns,wrong?'yp-link':'yp-action','再来一轮',()=>dispatch('restart')).setAttribute('data-action','restart');
+        else button(btns,wrong?'yp-link':'yp-action','返回练习',()=>dispatch('wrong')).setAttribute('data-action','wrong');
       }
     }else{
-      const labelFor=i=>optionLabel(q,i);
       const meta=el(body,'div','yp-meta');
-      const type=q.multiple?'多选题':q.options.length===2&&q.options.includes('对')?'判断题':'单选题';
-      el(meta,'span','yp-kind',type);
+      el(meta,'span','yp-kind',publicState.kind);
       const nav=el(meta,'nav','yp-nav');
       nav.setAttribute('aria-label','翻题');
       function turn(delta,label,enabled){
@@ -276,49 +270,44 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         home.title=label;
       }
       turn(-1,'上一题',canPrev);
-      el(nav,'span','yp-count',(extra?'穿插复习 · ':'')+String(index).padStart(2,'0')+' / '+String(round.total).padStart(2,'0'));
+      el(nav,'span','yp-count',publicState.count);
       turn(1,past&&!app.current()&&index===round.total?'返回总结':
         !browsing&&result&&!extra&&index===round.total?'完成本轮':'下一题',canNext);
       const heading=field(body,'h2','yp-stem',q.stem,'stem');
       heading.setAttribute('aria-live','polite');
       const list=el(body,'div','yp-choices'+(browsing?' is-browsing':''));
-      q.options.forEach((text,i)=>{
-        const picked=selected.includes(i), correct=q.correct.includes(i);
-        const mark=result ? (correct?'right':picked?'miss':'') : picked?'picked':'';
-        const b=button(list,'yp-choice '+(mark?'is-'+mark:''),null,()=>choose(i));
-        b.setAttribute('aria-pressed',String(picked)); b.disabled=browsing||!!result;
-        el(b,'span','yp-letter',labelFor(i));
-        field(b,'span','yp-option',text,i);
-        if(mark){
-          const missed=mark==='right'&&!picked;
-          const hint=q.multiple&&result==='wrong'?'漏选':'正确';
-          el(b,'span','yp-mark',mark==='miss'?'×':missed?hint:'✓');
-        }
-      });
+      for(const opt of publicState.choices){
+        const mark=({picked:'picked',right:'right',missed:'right',wrong:'miss'})[opt.state];
+        const b=button(list,'yp-choice '+(mark?'is-'+mark:''),null,()=>dispatch('choice',opt.index));
+        b.setAttribute('aria-pressed',String(opt.selected));
+        b.setAttribute('data-state',opt.state);
+        b.disabled=browsing||!!result;
+        el(b,'span','yp-letter',opt.letter);
+        field(b,'span','yp-option',opt.text,opt.index);
+        if(opt.mark)el(b,'span','yp-mark',opt.mark);
+      }
       const foot=el(body,'div','yp-foot');
       if(!result){
-        const forget=button(foot,'yp-forget',null,()=>choose(-1));
+        const forget=button(foot,'yp-forget',null,()=>dispatch('unknown'));
         forget.disabled=browsing;
         forget.setAttribute('aria-pressed',String(unknown));
         el(forget,'span','','不知道');
       }else{
         const msg=el(foot,'div','yp-result '+(result==='correct'?'is-good':result==='wrong'?'is-wrong':''));
         msg.setAttribute('role','status');
-        const answer=q.correct.map(labelFor).join('、');
-        const incomplete=result==='wrong'&&q.multiple&&selected.every(i=>q.correct.includes(i));
-        el(msg,'strong','',result==='correct'?'答对了':incomplete?'漏选了':result==='wrong'?'答错了':'记一下');
-        if(past||result==='wrong')el(msg,'span','yp-yours',unknown?'当时选了「不知道」':'你选了 '+selected.map(labelFor).join('、'));
-        if(result!=='correct')el(msg,'span','','正确选项 '+answer);
+        el(msg,'strong','',publicState.verdict);
+        if(publicState.picked)el(msg,'span','yp-yours',publicState.picked);
+        if(publicState.expected)el(msg,'span','',publicState.expected);
       }
-      const last=!round.extra && round.done+1===round.total;
       if(!past){
-        const go=button(foot,'yp-action',null,submit);
-        el(go,'span','',result?(last?'完成':'下一题'):'确认答案');
+        const go=button(foot,'yp-action',null,()=>dispatch('confirm'));
+        go.setAttribute('data-action','confirm');
+        el(go,'span','',publicState.primary);
         if(!browsing&&!panel){
           go.setAttribute('aria-keyshortcuts','Space');
           if(!result)go.title='松开空格确认';
         }
-        go.disabled=browsing||(!result&&!selected.length&&!unknown);
+        go.disabled=!publicState.canConfirm;
       }
       if(result&&q.explanation?.trim()){
         const section=el(body,'details','yp-explanation');
@@ -336,24 +325,16 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     el(root,'div','yp-warning',warning).setAttribute('role','alert');
     root.focus({preventScroll:true});root.scrollTop=scroll;
   }
-  root.addEventListener('keydown',keydown,true);
-  root.addEventListener('keyup',keyup,true);
-  root.addEventListener('focusout',focusOut);
-  root.addEventListener('compositionstart',cancelSpace,true);
-  doc.defaultView?.addEventListener('blur',loseFocus);
-  doc.addEventListener?.('visibilitychange',loseFocus);
+  const keys=bindPracticeKeys(root,app,{inactive,submit,choose,flip,open,showKeys,panel:()=>panel,disposed:()=>disposed});
+  const {cancelSpace}=keys;
+  const release=host.skins?.api.subscribe(()=>{if(!disposed){keys.reset();panel=false;draw()}});
   draw(true);startTimer();
   return ()=>{disposed=true;
     clearExplanation?.();
     inactive();
     for(const item of media.values())item.dispose();
     media.clear();
-    cancelSpace();heldOptions.clear();
-    doc.defaultView?.removeEventListener('blur',loseFocus);
-    doc.removeEventListener?.('visibilitychange',loseFocus);
-    root.removeEventListener('keyup',keyup,true);
-    root.removeEventListener('focusout',focusOut);
-    root.removeEventListener('compositionstart',cancelSpace,true);
-    root.removeEventListener('keydown',keydown,true);root.replaceChildren()};
+    clearOrder?.();clearKeys?.();keys.dispose();release?.();unmountSkin(root);
+    root.replaceChildren()};
 }
 module.exports={mount};

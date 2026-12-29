@@ -1819,3 +1819,55 @@ test('拨片短滑按方向切换，纵向滚动、取消和原地回滑都不�
     assert.equal(active(),0);
   }finally{p.onunload()}
 });
+
+test('顺序按钮只显示图标，菜单和键位页先处理 Esc，切换或关闭后释放监听',async()=>{
+  const stack=[],listeners=new Map();
+  class Scope{register(mod,key,handler){assert.equal(key,'Escape');this.escape=handler}}
+  const P=getPlugin({Scope}),p=new P(vault);
+  p.app.keymap={pushScope(scope){stack.push(scope)},popScope(scope){assert.equal(stack.pop(),scope)}};
+  await loadConfigured(p);p.action();await p.dialog.ready;
+  const el=p.dialog.contentEl,find=k=>el.querySelector('.yp-'+k);
+  let rect={left:100,right:860},resize;
+  const doc=el.ownerDocument;
+  doc.defaultView={...doc.defaultView,ResizeObserver:class{
+    constructor(cb){resize=cb}
+    observe(){}
+    disconnect(){resize=null}
+  }};
+  doc.addEventListener=(key,fn)=>listeners.set(key,fn);
+  doc.removeEventListener=(key,fn)=>{if(listeners.get(key)===fn)listeners.delete(key)};
+  el.getBoundingClientRect=()=>rect;
+  doc.createElement=tag=>{
+    const element=new Element(tag);
+    element.ownerDocument=doc;
+    element.closest=selector=>selector==='.yp'?el:null;
+    element.getBoundingClientRect=()=>({left:615,right:739});
+    return element;
+  };
+  el.key('2');  // Redraw once after attaching the document fixture.
+  const clean=()=>{
+    assert.equal(stack.length,0);assert.equal(listeners.size,0);assert.equal(resize,null);
+    assert.equal(find('order-trigger').attrs['aria-expanded'],'false');
+  };
+  assert.equal(find('order-trigger').title,'顺序');
+  assert.ok(!find('order-trigger').textContent?.includes('顺序'));
+  find('order-trigger').click();
+  assert.deepEqual(find('order-menu').children.map(row=>row.children[1].textContent),['顺序','随机','混合']);
+  assert.deepEqual(find('order-menu').children.map(row=>row.attrs['aria-checked']),['true','false','false']);
+  assert.equal(stack.length,1);
+  rect={left:600,right:730};resize();
+  assert.equal(find('order-menu').style.transform,'translateX(-15px)');
+  rect={left:100,right:860};resize();
+  assert.equal(find('order-menu').style.transform,'');
+  stack.at(-1).escape({});clean();
+  assert.equal(find('choices').children[1].attrs['aria-pressed'],'true');
+  find('order-trigger').click();listeners.get('pointerdown')({target:find('book')});clean();
+  find('keys').click();stack.at(-1).escape({});clean();
+  find('order-trigger').click();find('order-menu').children[2].click();clean();
+  assert.equal(find('order-trigger').title,'混合');
+  find('order-trigger').click();find('order-menu').children[0].click();clean();
+  assert.equal(find('choices').children[1].attrs['aria-pressed'],'true');
+  find('order-trigger').click();p.dialog.close();
+  assert.equal(stack.length,0);assert.equal(listeners.size,0);assert.equal(resize,null);
+  p.onunload();
+});

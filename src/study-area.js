@@ -1,8 +1,11 @@
 'use strict';
+const {acquireSkins}=require('./skin-registry');
+const {attachGroupSkin}=require('./skin-groups');
 // The first provider in this workspace owns the native view and setting tab.
 // Peers contribute their own controls. Neither plugin imports the other,
 // reads its data, or needs to be installed first.
 function joinStudyArea(plugin,api,part){
+  const skins=plugin.roundsSkins=acquireSkins(plugin.app);
   const w=plugin.app.workspace;
   const editIcon=acquireGroupEditIcon(api);
   let host,owned,ended=false;
@@ -37,6 +40,7 @@ function joinStudyArea(plugin,api,part){
         w?.trigger?.('study-view:release-v2',owned);
       }else host?.remove(part);
       editIcon.release?.();
+      skins.release();
       host=owned=null;
     }
   };
@@ -784,6 +788,22 @@ function studySurface(plugin,api,primary){
       elem(line,'span','sv-pref-name',label);
       return elem(line,'div','sv-pref-control');
     };
+    const skins=plugin.roundsSkins.api;
+    const skinTitle=t('皮肤','Skin');
+    const picker=elem(row(skinTitle),'select','dropdown rr-skin-picker');
+    picker.setAttribute('aria-label',skinTitle);
+    function refreshSkins(){
+      const entries=skins.list();
+      picker.parentElement.parentElement.hidden=entries.length<2;
+      picker.replaceChildren();
+      for(const item of entries){
+        const option=elem(picker,'option','',item.id==='default'?t('默认','Default'):item.name);
+        option.value=item.id;
+      }
+      picker.value=skins.active();
+    }
+    picker.onchange=()=>skins.select(picker.value);
+    refreshSkins();
     const minimalLabel=t('极简模式','Minimal mode');
     const minimalRow=elem(box,'label','sv-pref-line sv-pref-switch');
     elem(minimalRow,'span','sv-pref-name',minimalLabel);
@@ -819,12 +839,13 @@ function studySurface(plugin,api,primary){
       if(save)pref('look',minimal?{size,color,fontSize,minimal}:{size,color,fontSize});
     };
     const reset=button(head,'sv-text-button sv-pref-reset',t('恢复默认','Reset'),()=>{
-      minimal=false;color=null;size=19;fontSize=defaultFontSize;apply(true);
+      skins.reset();minimal=false;color=null;size=19;fontSize=defaultFontSize;apply(true);
     });
     reset.setAttribute('aria-label',name+' · '+reset.textContent);
     input.oninput=()=>{color=input.value;apply(false)};
     input.onchange=()=>{color=input.value;apply(true)};
     apply(false);
+    return skins.subscribe(refreshSkins);
   }
   if(ItemView&&plugin.registerView){
     class StudyView extends ItemView{
@@ -857,6 +878,10 @@ function studySurface(plugin,api,primary){
           if(primary.visible())primary.toggle();
         },'chevron-down');
         this.body=elem(root,'div','sv-sections');
+        this.groupSkin=attachGroupSkin(this,plugin.roundsSkins,panelName,{
+          import:()=>enterLibrary(),settings:()=>settings('look'),fold:()=>primary.toggle(),
+          move:()=>this.tools.querySelector?.('.sv-move')?.click()
+        });
         // A touchscreen laptop can also report a mouse. Follow the pointer
         // in use so a touch never depends on a hover-only add button.
         this.body.onpointerover=e=>{
@@ -939,6 +964,7 @@ function studySurface(plugin,api,primary){
         if(!this.body||dead||desk&&part!==desk)return;
         if(!label&&part&&this.route&&this.route.part!==part)return;
         this.route=label?{part,label,back}:null;
+        this.groupSkin?.update();
         this.backButton.hidden=!label;
         this.syncHeader();
         this.body.classList.toggle('sv-detail',!!label);
@@ -963,12 +989,14 @@ function studySurface(plugin,api,primary){
           node.hidden=!!this.route&&this.route.part!==p;
           x.release=p.mount(node,(label,back)=>this.navigate(p,label,back));
         }
+        this.groupSkin?.update();
       }
       onResize(){
         super.onResize?.();
         this.syncHeader();
       }
       async onClose(){
+        this.groupSkin?.dispose();this.groupSkin=null;
         if(view===this){desk=null;clearTimeout(refreshTimer)}
         this.releaseHeader();
         for(const {release} of this.childrenByPart.values())release?.();
@@ -1031,7 +1059,8 @@ function studySurface(plugin,api,primary){
           this.copyImport.setAttribute('aria-label',copyLabel);
           this.copyImport.title=text('和原文件一起发给 AI','Send to your AI with the source file');
           this.sharedLook.replaceChildren();
-          lookSettings(this.sharedLook,text);
+          this.releaseSkins?.();
+          this.releaseSkins=lookSettings(this.sharedLook,text);
         }
         // Only redraw live preferences. A participant with a pending form keeps its draft.
         for(const [p,x] of this.mounted)if(parts.get(p.id)!==p||(changed&&p.livePreferences)){
@@ -1069,6 +1098,7 @@ function studySurface(plugin,api,primary){
         this.containerEl.scrollTop=0;
       }
       hide(){
+        this.releaseSkins?.();this.releaseSkins=null;
         for(const {release} of this.mounted.values())release?.();
         this.mounted.clear();this.pages.clear();this.layout=null;
       }

@@ -246,6 +246,10 @@ body .yp[data-rounds-skin^="rounds-skins."] .yp-tools .yp-order-entry[aria-check
   color: var(--rr-quiz);
   font-weight: 650;
 }
+/* Avoid a single trailing character without changing pre-wrap or media layout. */
+.yp[data-rounds-skin^="rounds-skins."] .yp-stem:not(:has(> *)) {
+  text-wrap-style: pretty;
+}
 .yp[data-rounds-skin^="rounds-skins."] .yp-choice:not(.is-picked,.is-right,.is-miss) {
   background: var(--rs-card, color-mix(in srgb, var(--rr-bg) 88%, transparent));
   box-shadow: var(--rs-card-shadow, none);

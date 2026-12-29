@@ -2,6 +2,7 @@
 const {practice,layouts,modes,keyset,secret}=require('./session');
 
 const {createTimer}=require('./latency');
+const {optionLabel}=require('./question-text');
 function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hints){
   let clearExplanation;
   const doc=root.ownerDocument;
@@ -23,7 +24,6 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     else start();
   };
   let panel=false, seq=[], disposed=false, revision=0, warning='';
-  const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   root.classList.add('yp');
   root.tabIndex=-1;
   function el(parent,tag,cls,text){
@@ -103,14 +103,14 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     }
   }
   function revealFeedback(){
-    const message=root.querySelector('.yp-result');
-    if(!message)return;
-    message.scrollIntoView({block:'nearest'});
+    const footer=root.querySelector('.yp-foot');
+    if(!footer)return;
+    footer.scrollIntoView({block:'nearest'});
     const section=root.querySelector('.yp-explanation');
     if(!section?.getBoundingClientRect)return;
     // Keep the verdict and next button visible even for a very long solution.
     const viewport=root.getBoundingClientRect(),box=section.getBoundingClientRect();
-    const available=Math.max(0,message.getBoundingClientRect().top-viewport.top-12);
+    const available=Math.max(0,footer.getBoundingClientRect().top-viewport.top-12);
     const overflow=Math.max(0,Math.min(box.bottom,box.top+156)+16-viewport.bottom);
     root.scrollTop+=Math.min(available,overflow);
   }
@@ -180,7 +180,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
       }
       return;
     }
-    if(kind!=='live')return;
+    if(kind!=='live'||k.length!==1)return;
     const {keys,unknown}=keyset(state.layout,q.options.length);
     const i=keys.indexOf(k);
     if(i<0 && k!==unknown)return;
@@ -226,7 +226,6 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
     shortcut.title='键位设置';
     const icon=el(shortcut,'span','yp-key-icon');
     for(let i=0;i<7;i++)el(icon,'i','');
-    el(shortcut,'span','',state.layout);
     if(panel){
       const row=el(root,'div','yp-panel');
       const group=el(row,'div','yp-presets');
@@ -235,7 +234,6 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         btn.setAttribute('aria-pressed',String(state.layout===name));
       }
       button(row,'yp-link','完成',()=>showKeys(false));
-      hint(row,'keyboard','单选可改选，多选再按取消。松开空格确认，← → 翻题。');
     }
     const line=el(root,'div','yp-line');
     const done=Math.min(round.total,round.done+Number(!!run.result && !round.extra));
@@ -257,7 +255,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         else button(btns,wrong?'yp-link':'yp-action','回到顺序练习',()=>open('order'));
       }
     }else{
-      const {keys,unknown:skipKey}=keyset(state.layout,q.options.length);
+      const labelFor=i=>optionLabel(q,i);
       const meta=el(body,'div','yp-meta');
       const type=q.multiple?'多选题':q.options.length===2&&q.options.includes('对')?'判断题':'单选题';
       el(meta,'span','yp-kind',type);
@@ -266,7 +264,8 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
       function turn(delta,label,enabled){
         const b=button(nav,'yp-turn '+(delta<0?'yp-prev':'yp-next'),null,()=>flip(delta));
         b.setAttribute('aria-label',label);
-        b.title=label+(delta<0?'（←）':'（→）');
+        b.title=label;
+        b.setAttribute('aria-keyshortcuts',delta<0?'ArrowLeft':'ArrowRight');
         b.disabled=!enabled;
       }
       if(browsing){
@@ -274,7 +273,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         const label=app.current()?'回到当前题':'返回总结';
         home.setAttribute('aria-label',label);
         home.setAttribute('aria-keyshortcuts','Space');
-        home.title=label+'（空格）';
+        home.title=label;
       }
       turn(-1,'上一题',canPrev);
       el(nav,'span','yp-count',(extra?'穿插复习 · ':'')+String(index).padStart(2,'0')+' / '+String(round.total).padStart(2,'0'));
@@ -288,7 +287,7 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         const mark=result ? (correct?'right':picked?'miss':'') : picked?'picked':'';
         const b=button(list,'yp-choice '+(mark?'is-'+mark:''),null,()=>choose(i));
         b.setAttribute('aria-pressed',String(picked)); b.disabled=browsing||!!result;
-        el(b,'kbd','yp-key',keys[i]||letters[i]);
+        el(b,'span','yp-letter',labelFor(i));
         field(b,'span','yp-option',text,i);
         if(mark){
           const missed=mark==='right'&&!picked;
@@ -301,22 +300,24 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         const forget=button(foot,'yp-forget',null,()=>choose(-1));
         forget.disabled=browsing;
         forget.setAttribute('aria-pressed',String(unknown));
-        el(forget,'kbd','yp-key',skipKey);
         el(forget,'span','','不知道');
       }else{
         const msg=el(foot,'div','yp-result '+(result==='correct'?'is-good':result==='wrong'?'is-wrong':''));
         msg.setAttribute('role','status');
-        const answer=q.correct.map(i=>keys[i]||letters[i]).join('、');
+        const answer=q.correct.map(labelFor).join('、');
         const incomplete=result==='wrong'&&q.multiple&&selected.every(i=>q.correct.includes(i));
         el(msg,'strong','',result==='correct'?'答对了':incomplete?'漏选了':result==='wrong'?'答错了':'记一下');
-        if(past||result==='wrong')el(msg,'span','yp-yours',unknown?'当时选了「不知道」':'你选了 '+selected.map(i=>keys[i]||letters[i]).join('、'));
+        if(past||result==='wrong')el(msg,'span','yp-yours',unknown?'当时选了「不知道」':'你选了 '+selected.map(labelFor).join('、'));
         if(result!=='correct')el(msg,'span','','正确选项 '+answer);
       }
       const last=!round.extra && round.done+1===round.total;
       if(!past){
         const go=button(foot,'yp-action',null,submit);
         el(go,'span','',result?(last?'完成':'下一题'):'确认答案');
-        if(!browsing)el(go,'kbd','yp-space','空格');
+        if(!browsing&&!panel){
+          go.setAttribute('aria-keyshortcuts','Space');
+          if(!result)go.title='松开空格确认';
+        }
         go.disabled=browsing||(!result&&!selected.length&&!unknown);
       }
       if(result&&q.explanation?.trim()){
@@ -329,7 +330,6 @@ function mount(root,banks,data,save,skipped=0,renderExplanation,renderMedia,hint
         if(renderExplanation)clearExplanation=renderExplanation(note,q);
       }
       if(mode==='wrong'&&!browsing)hint(body,'retire','多次答对后，题目会自动移出错题本。');
-      else if(hints&&!panel&&!result&&!browsing)hint(body,'keys',state.layout+' 选择　松开空格确认　← → 翻题');
     }
     for(const item of old.values())item.dispose();
     if(skipped)hint(body,'skipped','已跳过 '+skipped+' 项无法识别或重复的内容。');

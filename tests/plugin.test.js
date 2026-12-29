@@ -204,7 +204,7 @@ test('翻题按钮和方向键共用只读浏览，空格回到草稿，回看�
   assert.equal(find('choice').disabled,true);
   assert.equal(find('action'),undefined);
   assert.equal(find('home').attrs['aria-label'],'回到当前题');
-  assert.equal(find('yours').textContent,'你选了 2');
+  assert.equal(find('yours').textContent,'你选了 B');
   assert.equal(find('note').textContent,'第一题解析');
   assert.equal(find('progress').style.width,'50%');
   el.key('1');el.key('PageDown');el.key('PageUp');el.key(' ');await p.writing;
@@ -214,7 +214,7 @@ test('翻题按钮和方向键共用只读浏览，空格回到草稿，回看�
   el.key(' ');el.key(' ');
   assert.ok(find('end'));
   assert.equal(find('review').textContent,'答题记录');
-  find('review').onclick();assert.equal(find('yours').textContent,'你选了 2');
+  find('review').onclick();assert.equal(find('yours').textContent,'你选了 B');
   assert.equal(find('home').attrs['aria-label'],'返回总结');
   find('home').click();assert.ok(find('end'));
   find('review').click();
@@ -566,7 +566,7 @@ test('交卷才展开解析，答对、答错和不知道均显示，回看与�
   assert.equal(find('result').children[0].textContent,'答对了');
   key(' ');key('5');assert.equal(find('note'),undefined);key(' ');
   assert.equal(find('note').textContent,'判断依据');
-  assert.equal(find('result').children[1].textContent,'正确选项 1');
+  assert.equal(find('result').children[1].textContent,'正确选项 A');
   p.dialog.close();await p.writing;
   source=source.replace('判断依据','新版判断依据').replace('2 和 7 是质数。','新版解析。');
   p.action();await p.dialog.ready;
@@ -576,8 +576,8 @@ test('交卷才展开解析，答对、答错和不知道均显示，回看与�
   key('1');key(' ');
   assert.equal(find('result').children[0].textContent,'漏选了');
   assert.equal(find('choices').children[2].querySelector('.yp-mark').textContent,'漏选');
-  assert.equal(find('yours').textContent,'你选了 1');
-  assert.equal(find('result').children[2].textContent,'正确选项 1、3');
+  assert.equal(find('yours').textContent,'你选了 A');
+  assert.equal(find('result').children[2].textContent,'正确选项 A、C');
   assert.match(find('note').textContent,/新版解析/);
   p.onunload();
 });
@@ -1171,6 +1171,114 @@ test('提示词按需复制，遵守范围和同名冲突，剪贴板失败时�
   assert.match(notices.at(-1),/SKILL\.md/);
   assert.equal(plugin.writes.length,writes);
   plugin.onunload();
+});
+
+async function optionRound(source,layout){
+  const P=getPlugin(),file={path:'题库/题库字母.md'};
+  const p=new P({getMarkdownFiles:()=>[file],cachedRead:async()=>source});
+  p.stored={version:1,stats:{},sessions:{},layout};
+  await loadConfigured(p);
+  const open=async()=>{p.action();await p.dialog.ready};
+  await open();
+  const find=name=>p.dialog.contentEl.querySelector('.yp-'+name);
+  const choices=()=>find('choices').children;
+  const labels=()=>choices().map(b=>b.querySelector('.yp-letter').textContent).join('');
+  const pressed=()=>choices().filter(b=>b.attrs['aria-pressed']==='true').map(b=>b.querySelector('.yp-letter').textContent).join('');
+  const key=k=>p.dialog.contentEl.key(k);
+  return {p,open,find,choices,labels,pressed,key};
+}
+function alphabetQuestion(n,answer){
+  const lines=Array.from({length:n},(_,i)=>String.fromCharCode(65+i)+'. '+(i+1));
+  return ['<!-- quiz -->','Q：从下列 '+n+' 项中选择',...lines,'答案：'+answer,'<!-- /quiz -->'].join('\n');
+}
+
+test('第 8 项是 H，第 11 项是 K，换键位和重开草稿不改变判分与回看字母',async()=>{
+  const {p,open,find,choices,labels,pressed,key}=await optionRound(alphabetQuestion(11,'K'),'ASDF');
+  const letters='ABCDEFGHIJK';
+  assert.equal(labels(),letters);
+  assert.ok(!find('hint'));
+  assert.equal(find('forget').children.length,1);
+  assert.ok(!p.dialog.contentEl.all().some(n=>n.tag==='kbd'||n.textContent==='ASDF'));
+  assert.equal(find('action').attrs['aria-keyshortcuts'],'Space');
+  assert.equal(key('k'),false);
+  assert.equal(key('h'),false);
+  assert.equal(pressed(),'');
+  assert.equal(find('forget').attrs['aria-pressed'],'false');
+  choices()[7].click();
+  find('keys').click();
+  find('presets').children.find(el=>el.textContent==='QWER').click();
+  assert.equal(labels(),letters);assert.equal(pressed(),'H');
+  assert.ok(!find('hint'));
+  find('link').click();
+  p.dialog.close();await p.writing;await open();
+  assert.equal(pressed(),'H');
+  assert.equal(key('y'),false);
+  key(' ');
+  assert.equal(find('yours').textContent,'你选了 H');
+  assert.equal(find('result').children[2].textContent,'正确选项 K');
+  assert.equal(labels(),letters);
+  key(' ');find('review').click();
+  assert.equal(find('yours').textContent,'你选了 H');
+  assert.equal(find('result').children[2].textContent,'正确选项 K');
+  assert.equal(pressed(),'H');assert.equal(labels(),letters);
+  assert.equal(key('k'),false);
+  p.onunload();await p.writing;
+});
+
+test('同一选项的字母不随键位变化，前五项可以按键，后续选项只点选',async()=>{
+  for(const [layout,row,unused] of [['1234','12345','67890/'],['QWER','QWERT','YUIOP/'],['ASDF','ASDFG','HJKL;/']]){
+    for(const n of [2,4,5,6,9,10,11,17,26]){
+      const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.slice(0,n);
+      const last=letters.at(-1);
+      for(const multiple of [false,true]){
+        const answer=(multiple?'A':'')+last;
+        const {p,find,choices,labels,pressed,key}=await optionRound(alphabetQuestion(n,answer),layout);
+        try{
+          assert.equal(labels(),letters);
+          for(const k of unused)assert.equal(key(k.toLowerCase()),false,layout+' / '+n+' / '+k);
+          assert.equal(pressed(),'');assert.equal(find('forget').attrs['aria-pressed'],'false');
+          for(let i=0;i<Math.min(n,5);i++){
+            const k=row[i].toLowerCase();
+            assert.equal(key(k),true);
+            assert.equal(pressed(),letters[i]);
+            if(multiple){key(k);assert.equal(pressed(),'')}
+          }
+          if(n<5)key(row[4].toLowerCase());else find('forget').click();
+          assert.equal(pressed(),'');assert.equal(find('forget').attrs['aria-pressed'],'true');
+          if(multiple)key(row[0].toLowerCase());
+          if(n<=5)key(row[n-1].toLowerCase());else choices()[n-1].click();
+          assert.equal(pressed(),answer);
+          assert.equal(find('forget').attrs['aria-pressed'],'false');
+          if(multiple){choices()[n-1].click();assert.equal(pressed(),'A');choices()[n-1].click()}
+          find('action').click();
+          assert.equal(find('result').children[0].textContent,'答对了');
+          assert.equal(labels(),letters);
+        }finally{p.onunload();await p.writing}
+      }
+    }
+  }
+});
+
+test('按住空格期间可以鼠标补选靠后的选项，反选后只记一次漏选',async()=>{
+  const {p,find,choices,pressed,key}=await optionRound(alphabetQuestion(26,'AEZ'),'ASDF');
+  const el=p.dialog.contentEl;
+  key('a');el.down(' ');key('g');choices()[25].click();assert.equal(pressed(),'AEZ');
+  choices()[25].click();assert.equal(pressed(),'AE');el.up(' ');el.up(' ');
+  assert.equal(find('result').children[0].textContent,'漏选了');
+  assert.equal(find('yours').textContent,'你选了 A、E');
+  assert.equal(find('result').children[2].textContent,'正确选项 A、E、Z');
+  await p.writing;
+  assert.equal(Object.values(p.stored.stats)[0].attempts,1);
+  p.onunload();
+});
+
+test('保留原文中顺序不同的选项字母，数字键继续按位置选',async()=>{
+  const text='<!-- quiz -->\nQ：选乙\nB. 乙\nA. 甲\nC. 丙\n答案：B\n<!-- /quiz -->';
+  const {p,labels,key,find,pressed}=await optionRound(text,'1234');
+  assert.equal(labels(),'BAC');
+  key('2');assert.equal(pressed(),'A');key(' ');
+  assert.equal(find('result').children[2].textContent,'正确选项 B');
+  p.onunload();await p.writing;
 });
 
 async function keyboardRound(layout='1234'){

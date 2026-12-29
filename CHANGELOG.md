@@ -2,8 +2,8 @@
 
 ## 停止独立维护
 
-- 选择题功能已通过 [PR #2](https://github.com/Ezra-Wan/obsidian-rondino/pull/2) 并入 [Rondino 开发版](https://github.com/Ezra-Wan/obsidian-rondino/blob/develop/README.zh-CN.md)。后续更新和[问题反馈](https://github.com/Ezra-Wan/obsidian-rondino/issues)已转到新仓库。
-- Quiz Rounds 0.3.0 是最后一个独立正式版。Recall Rounds 3.4.0 仅支持大题背诵。升级到 Rondino 前请停用并保留旧插件目录，按[升级说明](README.md#保留已有进度)核对记录。
+- 选择题功能已通过 [PR #2](https://github.com/Ezra-Wan/obsidian-rondino/pull/2) 并入 [Rondino 4.0.0](https://github.com/Ezra-Wan/obsidian-rondino/blob/4.0.0/README.zh-CN.md)。后续更新和[问题反馈](https://github.com/Ezra-Wan/obsidian-rondino/issues)已转到新仓库。
+- Quiz Rounds 0.3.0 是最后一个独立正式版。[Rondino 4.0.0 正式版](https://github.com/Ezra-Wan/obsidian-rondino/releases/tag/4.0.0) 已发布。升级前请停用并保留旧插件目录，按[升级说明](README.md#保留已有进度)核对记录。
 
 ## 0.3.0
 

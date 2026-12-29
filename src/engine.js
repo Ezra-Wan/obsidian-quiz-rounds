@@ -1,5 +1,16 @@
 'use strict';
 
+const DAY = 86_400_000;
+const MAX_SPACED_WINS = 3;
+
+// The day starts at the previous answer, not at midnight. Reviewing on demand
+// is always allowed. Only bonus questions in a mixed round use this gate.
+const afterDay = (entry, now) => Number.isFinite(entry.lastAt) && now - entry.lastAt >= DAY;
+function spacedWins(entry) {
+  return Number.isSafeInteger(entry.spacedWins)
+    ? Math.max(0, Math.min(MAX_SPACED_WINS, entry.spacedWins)) : 0;
+}
+
 // A completed streak retires a question without erasing its error history.
 function active(entry) {
   return !!entry && entry.errors > 0 && (entry.streak ?? 0) < (entry.goal ?? 3);
@@ -21,6 +32,14 @@ function record(stats, id, outcome, meta = {}) {
     streak: correct ? (previous?.streak ?? 0) + 1 : 0,
     goal: outcome === 'unknown' ? 4 : goal,
   };
+  // The answer that clears the error book is not a delayed review. Further
+  // quick attempts must not count towards the decay. A new miss resets it.
+  if (correct && previous?.errors > 0 && !active(previous)) {
+    next.spacedWins = Math.min(MAX_SPACED_WINS,
+      spacedWins(previous) + Number(afterDay(previous, next.lastAt)));
+  } else if (previous?.spacedWins != null) {
+    delete next.spacedWins;
+  }
   Object.defineProperty(stats, id, { value: next, enumerable: true, writable: true, configurable: true });
   return next;
 }
@@ -38,7 +57,6 @@ function isCorrect(selected, correct) {
   return selected.every(index => answers.delete(index));
 }
 
-const DAY = 86_400_000;
 const cap = n => Math.max(2, Math.floor(n / 2));
 const cooldown = n => Math.max(1, Math.min(16, Math.floor(n / 2)));
 const gap = (n, rng, mix = false) => Math.min(cap(n),
@@ -60,12 +78,13 @@ function initSchedule(round, rng) {
   delete round.untilReview;
 }
 
-function createRound(ids, mode, stats = {}, rng = Math.random) {
+function createRound(ids, mode, stats = {}, rng = Math.random, reviewOrder = 'order') {
   let queue = [...new Set(ids)];
   const review = mode === 'wrong' || mode === 'history';
   if (mode === 'wrong') queue = queue.filter(id => active(stats[id]));
   if (mode === 'history') queue = queue.filter(id => stats[id]?.errors > 0);
-  if (mode === 'random' || mode === 'mix') {
+  const order = mode === 'wrong' ? reviewOrder : mode;
+  if (order === 'random' || order === 'mix') {
     for (let i = queue.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1));
       [queue[i], queue[j]] = [queue[j], queue[i]];
@@ -75,17 +94,20 @@ function createRound(ids, mode, stats = {}, rng = Math.random) {
     mode, queue, done: 0, total: queue.length, current: queue[0] ?? null,
     extra: false, recent: [],
   };
-  if (!review) initSchedule(round, rng);
+  if (mode === 'wrong' && order !== 'order') round.reviewOrder = order;
+  if (!review || round.reviewOrder === 'mix') initSchedule(round, rng);
   return round;
 }
 
 function weightedPick(ids, stats, rng, nowMs) {
-  // Up to double weight after a week without review. Repeated errors still
-  // count proportionally within the same priority tier.
+  // Active errors retain their frequency weighting. Retired questions compete
+  // with ordinary correct answers at 8:4:2:1, independent of lifetime errors.
   const weights = ids.map(id => {
-    const {errors, lastAt} = stats[id];
-    const age = Math.max(0, nowMs - (lastAt ?? nowMs));
-    return Math.max(1, errors || 0) * (1 + Math.min(1, age / (7 * DAY)));
+    const entry = stats[id];
+    const age = Number.isFinite(entry.lastAt) ? Math.max(0, nowMs - entry.lastAt) : 0;
+    const base = active(entry) ? entry.errors :
+      entry.errors > 0 ? 2 ** (MAX_SPACED_WINS - spacedWins(entry)) : 1;
+    return base * (1 + Math.min(1, age / (7 * DAY)));
   });
   let draw = rng() * weights.reduce((sum, value) => sum + value, 0);
   for (let i = 0; i < ids.length; i++) {
@@ -108,12 +130,15 @@ function chooseExtra(round, stats, rng, nowMs) {
     const id = queue[i];
     const entry = stats[id];
     if (!entry || id === previous || round.insertions['$' + id] >= 2) continue;
-    const overnight = Number.isFinite(entry.lastAt) && nowMs - entry.lastAt >= DAY;
+    const overnight = afterDay(entry, nowMs);
     if (!overnight && (round.turns < cooldown(total) || recent.includes(id))) continue;
     if (active(entry)) wrong.push(id);
-    else if (canMix && entry.streak > 0) {
+    else if (round.mode !== 'wrong' && canMix && entry.streak > 0) {
+      // A slow answer cannot bypass the quiet day after leaving the book.
+      // Legacy entries with no date keep the normal in-round cooldown.
+      if (entry.errors > 0 && Number.isFinite(entry.lastAt) && !overnight) continue;
       if (entry.slow) slow.push(id);
-      else if (entry.errors > 0) past.push(id);
+      else if (entry.errors > 0 && spacedWins(entry) < MAX_SPACED_WINS) past.push(id);
       else ordinary.push(id);
     }
   }
@@ -128,7 +153,7 @@ function chooseExtra(round, stats, rng, nowMs) {
     pool = wrong;
     round.nextWrong = done + gap(total, rng);
   } else if (hasCorrect) {
-    pool = slow.length ? slow : past.length ? past : ordinary;
+    pool = slow.length ? slow : past.length ? past.concat(ordinary) : ordinary;
     // A tiny deck should not guarantee an ordinary correct repeat every round.
     if (total < 15 && pool === ordinary && rng() >= total/15) {
       round.nextMix = total;
@@ -146,7 +171,8 @@ function chooseExtra(round, stats, rng, nowMs) {
 // The main queue is immutable. An insert never moves its cursor.
 function advance(round, stats = {}, rng = Math.random, nowMs = Date.now()) {
   if (round.current === null) return round;
-  const review = round.mode === 'wrong' || round.mode === 'history';
+  // Mixed review repeats only still-active errors from the filtered queue.
+  const review = (round.mode === 'wrong' && round.reviewOrder !== 'mix') || round.mode === 'history';
   if (!review) {
     if (!Number.isInteger(round.turns)) initSchedule(round, rng);
     round.turns++;

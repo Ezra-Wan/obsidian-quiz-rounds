@@ -6,6 +6,7 @@ const {studyGroupEditor,studyGroupHead,studyGroupRow,studyListScroll,studyDeferR
 const {inspectQuizNote}=require('./quiz-check');
 const {allowed}=require('./scope');
 const {modes,layouts}=require('./session');
+const {optionLabel}=require('./question-text');
 const visibleKey='study-view:visible:v1';
 
 function studyView(plugin,start,cfg){
@@ -310,7 +311,7 @@ function studyView(plugin,start,cfg){
         previous=null;go(job.from);
         if(job.mode)practice(job.ids,job.mode,job.focus);
       });
-      ui.el(pick,'sv-answer',q.correct.map(i=>String.fromCharCode(65+i)+'. '+q.options[i]).join('、'),'span');
+      ui.el(pick,'sv-answer',q.correct.map(i=>optionLabel(q,i)+'. '+q.options[i]).join('、'),'span');
     }
     hint(root,'source','只用于本次练习，原笔记不变。');
   }
@@ -465,6 +466,7 @@ function studyView(plugin,start,cfg){
   }
   return {
     update,render,resolve,currentRequest,hints,launch,chooseScope,toggle,config:cfg,
+    returnToNote:()=>area.returnToNote(),
     get visible(){return visible},
     dispose(){closeEditors();area.dispose();answers.clear();banks=[]}
   };

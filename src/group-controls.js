@@ -77,6 +77,7 @@ function studyRowMenu(row,Menu,items){
  }
  // In minimal mode the edit button is tucked into this menu. Some touch
  // hosts omit contextmenu, others send it before or after the long press.
+ const touchMenu=()=>row.closest?.('.sv-panel[data-minimal="true"],body.is-mobile .sv-panel')
  let hold=null,opened=false
  function cancelHold(){
   if(hold)clearTimeout(hold.timer)
@@ -85,10 +86,10 @@ function studyRowMenu(row,Menu,items){
  row.onpointerdown=e=>{
   cancelHold();opened=false
   if((e.pointerType!=="touch"&&e.pointerType!=="pen")||!e.isPrimary||e.button!==0||
-     !row.closest?.('.sv-panel[data-minimal="true"]')||e.target.closest("button:not(.sv-bank-pick),input"))return
+     !touchMenu()||e.target.closest("button:not(.sv-bank-pick),input"))return
   hold={id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
    hold=null
-   if(!row.isConnected||!row.closest('.sv-panel[data-minimal="true"]'))return
+   if(!row.isConnected||!touchMenu())return
    opened=true
    show(e)
   },480)}
@@ -97,6 +98,13 @@ function studyRowMenu(row,Menu,items){
   if(hold&&e.pointerId===hold.id&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>9)cancelHold()
  }
  row.onpointerup=row.onpointercancel=row.onlostpointercapture=cancelHold
+ // Android synthesizes a click outside the menu on release. Only suppress it
+ // after a long press actually opened this row’s menu; normal scrolling is native.
+ row.addEventListener?.("touchend",e=>{
+  if(!opened)return
+  if(e.cancelable)e.preventDefault()
+  e.stopPropagation()
+ },{passive:false})
  row.oncontextmenu=e=>{
   cancelHold()
   if(opened){e.preventDefault();e.stopPropagation();return}
@@ -113,6 +121,7 @@ function studyRowMenu(row,Menu,items){
 function studyGroupHead(ui,{labels,icons,caption,createTitle,create,filtered,change}){
  const head=ui.section(caption)
  head.replaceChildren()
+ head.setAttribute("data-rounds-part","filters")
  const rail=ui.el(head,"sv-mode")
  rail.setAttribute("role","radiogroup")
  rail.setAttribute("aria-label",caption)
@@ -124,6 +133,7 @@ function studyGroupHead(ui,{labels,icons,caption,createTitle,create,filtered,cha
    select(i)
   },icons[i])
   button.setAttribute("role","radio")
+  button.setAttribute("data-action",i?"saved":"all")
   button.setAttribute("aria-label",text);button.title=text
   button.onkeydown=e=>{
    if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return
@@ -158,21 +168,43 @@ function studyGroupHead(ui,{labels,icons,caption,createTitle,create,filtered,cha
  }
  rail.onpointerdown=e=>{
   if(e.button!==0||e.isPrimary===false||drag)return
-  suppress=false;drag={id:e.pointerId,x:e.clientX,y:e.clientY,slid:false}
+  suppress=false
+  drag={id:e.pointerId,x:e.clientX,y:e.clientY,slid:false,touch:e.pointerType==="touch"||e.pointerType==="pen"}
   try{e.target.setPointerCapture(e.pointerId)}catch{}
  }
  rail.onpointermove=e=>{
   if(!drag||drag.id!==e.pointerId)return
-  if(!drag.slid&&Math.abs(e.clientX-drag.x)<4)return
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+  if(drag.touch){
+   // A short directional swipe works even when it never crosses the centre.
+   // A vertical pan belongs to the scroll view, not to either button.
+   if(Math.abs(dy)>9&&Math.abs(dy)>Math.abs(dx))drag.vertical=true
+   if(drag.vertical||(!drag.slid&&Math.abs(dx)<9))return
+   const rtl=rail.ownerDocument.defaultView?.getComputedStyle?.(rail)?.direction==="rtl"
+   const travel=dx*(rtl?-1:1)/28
+   thumb.style.setProperty("--sv-slide",String(Math.max(0,Math.min(1,index+travel))))
+  }else{
+   if(!drag.slid&&Math.abs(dx)<4)return
+   thumb.style.setProperty("--sv-slide",String(position(e)))
+  }
   drag.slid=true;rail.classList.add("is-sliding")
-  thumb.style.setProperty("--sv-slide",String(position(e)))
  }
  function release(e,cancel){
   if(!drag||drag.id!==e.pointerId)return
-  const moved=drag.slid
+  const gesture=drag
   drag=null;rail.classList.remove("is-sliding")
   thumb.style.removeProperty("--sv-slide")
-  if(!moved)return
+  if(gesture.touch){
+   const dx=e.clientX-gesture.x,dy=e.clientY-gesture.y
+   const swipe=Math.abs(dx)>=10&&Math.abs(dx)>Math.abs(dy)*1.25
+   suppress=cancel||gesture.slid||gesture.vertical||swipe||Math.abs(dy)>9
+   if(!cancel&&!gesture.vertical&&swipe){
+    const rtl=rail.ownerDocument.defaultView?.getComputedStyle?.(rail)?.direction==="rtl"
+    select((dx>0)!==rtl?1:0)
+   }
+   return
+  }
+  if(!gesture.slid)return
   suppress=true
   const r=rail.getBoundingClientRect()
   if(!cancel&&e.clientY>=r.top-12&&e.clientY<=r.bottom+12)select(position(e)>=.5?1:0)
@@ -182,6 +214,8 @@ function studyGroupHead(ui,{labels,icons,caption,createTitle,create,filtered,cha
  paint()
  const add=ui.button(head,"sv-action sv-tail",null,create,"plus")
  add.setAttribute("aria-label",createTitle);add.title=createTitle
+ add.setAttribute("data-action","create")
+ head[Symbol.for("rounds.groups.actions.v1")]={labels,create,select,filtered:()=>!!index,ready:()=>!add.disabled}
  return add
 }
 
@@ -288,6 +322,8 @@ function studyGroupRow(list,options){
  const {Menu,setIcon,group,review,done,total,edit,editTitle,editIcon,remove,details,go,goTitle,enabled,metric,t=zh=>zh}=options
  const row=studyTools(list,setIcon).el(list,"sv-group-row")
  row.setAttribute("data-group-id",group.id)
+ row.setAttribute("data-rounds-part","group")
+ row[Symbol.for("rounds.groups.actions.v1")]=options
  row.setAttribute("role","group")
  const ui=studyTools(row,setIcon)
  // Pointer users double-click. Native keyboard and assistive activation has no click count.
@@ -295,8 +331,9 @@ function studyGroupRow(list,options){
   if(e.detail===0&&e.isTrusted)beginRename()
  },group.name,review,{...details,group:true})
  const actions=ui.operations(track)
- ui.symbol(actions,"list-edit",editTitle,edit,"sv-manage")
+ ui.symbol(actions,"list-edit",editTitle,edit,"sv-manage").setAttribute("data-action","edit")
  const launch=ui.symbol(actions,review?"shuffle":"play",goTitle,go,review?"sv-go":"sv-go sv-primary")
+ launch.setAttribute("data-action","start")
  launch.disabled=enabled==null?!total:!enabled
  const ratio=total?100*done/total:0
  const rounded=Math.round(ratio*10)/10
@@ -308,6 +345,10 @@ function studyGroupRow(list,options){
  const count=row.querySelector(".sv-count")
  if(count){
   if(options.quantity!=null)count.textContent=String(options.quantity)
+  if(total&&!options.solid&&row.ownerDocument?.body?.classList?.contains("is-mobile")){
+   count.style.setProperty("--sv-ratio",ratio+"%")
+   count.classList.add("has-ratio")
+  }
   count.title=options.quantity!=null?"":description+(details?.label?" · "+details.label:"")
  }
  if(options.solid){
@@ -330,6 +371,7 @@ function studyGroupRow(list,options){
 // Changing a mark or answering a question must not scroll a long list back
 // to the first group. Only a newly created group needs to be brought into view.
 function studyListScroll(list,top,reveal){
+ list.closest?.(".sv-panel")?.[Symbol.for("rounds.groups.refresh.v1")]?.()
  list.scrollTop=top||0
  if(reveal==null)return
  const row=Array.from(list.children).find(node=>node.getAttribute?.("data-group-id")===String(reveal))
@@ -468,7 +510,10 @@ function studyGroupEditor(dialog,model){
  })
  draw()
  if(focus==="delete"){root.querySelector(".xr-remove")?.click();return}
- if(focus==="notes")filter.focus()
+ // Keep the note tree visible until the user explicitly taps a text field.
+ if(root.ownerDocument.body?.classList?.contains("is-mobile")){
+  if(root.contains?.(root.ownerDocument.activeElement))root.ownerDocument.activeElement?.blur?.()
+ }else if(focus==="notes")filter.focus()
  else {field.focus();if(deck)field.select()}
  if(seed){
   const anchor=list.querySelector("input[data-note]:checked")

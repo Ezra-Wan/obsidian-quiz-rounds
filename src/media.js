@@ -2,7 +2,7 @@
 
 // Keep the original Markdown in the bank. Only the visible prompt and choices
 // are expanded. Text uses DOM text nodes, never HTML or arbitrary note embeds.
-const tokens=/(?<!\\)(?:!\[\[([^\]\n]+)\]\]|!\[([^\]\n]*)\]\((<[^>\n]+>|(?:[^\\()\n]|\\.|\([^()\n]*\))+)\)|\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\$)\$(?![\s$])((?:\\[^\n]|[^\\$\n])+?)(?<!\s)\$(?!\$))/gu;
+const tokens=/(?:!\[\[([^\]\n]+)\]\]|!\[([^\]\n]*)\]\((<[^>\n]+>|(?:[^\\()\n]|\\.|\([^()\n]*\))+)\)|\$\$([\s\S]*?[^\\])\$\$|\$(?![\s$])((?:\\[^\n]|[^\\$\n])+?)\$(?!\$))/gu;
 
 function imageToken(raw,wiki,alt,target) {
   const internal=wiki!=null;
@@ -39,8 +39,17 @@ function mediaParts(text) {
 function proseParts(text) {
   const parts=[];
   let from=0;
-  for(const m of text.matchAll(tokens)){
+  // Older iPad WebViews reject a whole script containing lookbehind syntax.
+  // Check the opener in ordinary code and retry after a literal delimiter.
+  const scan=new RegExp(tokens);
+  let m;
+  while((m=scan.exec(text))){
     const [raw,wiki,alt,target,block,inline]=m;
+    const before=text[m.index-1];
+    if(before==='\\'||(inline!=null&&(before==='$'||/\s$/.test(inline)))){
+      scan.lastIndex=m.index+1;
+      continue;
+    }
     if(m.index>from)parts.push({type:'text',raw:text.slice(from,m.index)});
     parts.push(wiki!=null||alt!=null ? imageToken(raw,wiki,alt,target)
       :{type:'math',raw,tex:(block??inline).trim(),display:block!=null});

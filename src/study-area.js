@@ -1,8 +1,11 @@
 'use strict';
+const {acquireSkins}=require('./skin-registry');
+const {attachGroupSkin}=require('./skin-groups');
 // The first provider in this workspace owns the native view and setting tab.
 // Peers contribute their own controls. Neither plugin imports the other,
 // reads its data, or needs to be installed first.
 function joinStudyArea(plugin,api,part){
+  const skins=plugin.roundsSkins=acquireSkins(plugin.app);
   const w=plugin.app.workspace;
   const editIcon=acquireGroupEditIcon(api);
   let host,owned,ended=false;
@@ -24,6 +27,7 @@ function joinStudyArea(plugin,api,part){
     groupEditIcon:editIcon.id,
     sync(){if(!ended)host?.sync()},
     show(){if(!ended)return host?.show()},
+    returnToNote(){if(!ended)host?.returnToNote?.()},
     inspect(id){if(!ended)return host?.enterLibrary?.(id)},
     locate(path,line){if(!ended)return host?.locate?.(path,line)},
     changed(){if(!ended)host?.revisit?.()},
@@ -36,6 +40,7 @@ function joinStudyArea(plugin,api,part){
         w?.trigger?.('study-view:release-v2',owned);
       }else host?.remove(part);
       editIcon.release?.();
+      skins.release();
       host=owned=null;
     }
   };
@@ -110,6 +115,7 @@ function freshBankPath(vault,name,quiz,recall){
 
 function studySurface(plugin,api,primary){
   const {app}=plugin,w=app.workspace;
+  const mobile=!!(app.isMobile||api.Platform?.isMobile);
   const {ItemView,PluginSettingTab,setIcon,Menu,Notice}=api;
   const type='study-view-area-v2',parts=new Map();
   const doc=w?.containerEl?.ownerDocument||globalThis.document;
@@ -117,12 +123,23 @@ function studySurface(plugin,api,primary){
   const ordered=()=>[...parts.values()].sort((a,b)=>a.order-b.order);
   const title=()=> 'Learn';
   const panelName=()=>[parts.has('quiz')?'Quiz':'',parts.has('recall')?'Recall':''].filter(Boolean).join(' & ')||title();
+  function inDrawer(leaf,drawer){
+    if(!drawer||leaf?.getRoot?.()!==drawer)return false;
+    const content=leaf.view?.contentEl;
+    return !content||drawer.activeTabContentEl?.contains?.(content)!==false;
+  }
+  function returnToNote(){
+    if(!mobile||dead)return;
+    const drawer=w.leftSplit;
+    if(drawer&&!drawer.collapsed&&!drawer.isPinned&&!drawer.pinned&&inDrawer(leaves()[0],drawer))drawer.collapse?.();
+  }
   // The saved preference may be on while the dock or its tab is hidden.
   function showing(){
     if(!primary.visible())return false;
     if(!ItemView||!plugin.registerView)return true;
     const leaf=leaves()[0];
     if(!leaf||leaf.getRoot?.()?.collapsed)return false;
+    if(mobile&&leaf.getRoot?.()===w.leftSplit&&!inDrawer(leaf,w.leftSplit))return false;
     const group=leaf.parent;
     if(group?.activeLeaf&&group.activeLeaf!==leaf)return false;
     if(!group?.activeLeaf&&Number.isInteger(group?.currentTab)&&group.children?.[group.currentTab]!==leaf)return false;
@@ -200,6 +217,7 @@ function studySurface(plugin,api,primary){
   }
   function useWindow(leaf,where){
     stopTracking();
+    if(mobile)return;
     const win=leaf?.view?.containerEl?.ownerDocument?.defaultView;
     if(!win||win===doc?.defaultView||win.closed||describe(leaf)?.side!=='window')return;
     const desired=where&&windowSize(where);
@@ -253,7 +271,7 @@ function studySurface(plugin,api,primary){
     changed();
   }
   function remember(leaf){
-    if(sizing||settling===leaf)return;
+    if(mobile||sizing||settling===leaf)return;
     const where=describe(leaf);
     if(!where||dead||JSON.stringify(where)===JSON.stringify(position))return;
     if(where.side==='window'){
@@ -267,6 +285,8 @@ function studySurface(plugin,api,primary){
     position=where;pref('position',where);
   }
   function newLeaf(where){
+    // A mobile drawer has tabs, not desktop splits. Ignore any saved popout geometry.
+    if(mobile)return w.getLeftLeaf?.(false);
     if(where.side==='window'&&w.openPopoutLeaf){
       try{
         return w.openPopoutLeaf({size:windowSize(where)});
@@ -289,7 +309,7 @@ function studySurface(plugin,api,primary){
   }
   function resize(leaf,where){
     const g=leaf?.parent,split=g?.parent,list=split?.children||[];
-    if(where.tab||where.side==='window'||list.length!==2||!list.includes(g)||g.children?.length!==1)return;
+    if(mobile||where.tab||where.side==='window'||list.length!==2||!list.includes(g)||g.children?.length!==1)return;
     const other=list.find(x=>x!==g);
     if(!g.setDimension||!other?.setDimension)return;
     const n=Math.max(12,Math.min(88,Number(where.percent)||(where.side==='left'?50:42)));
@@ -299,6 +319,7 @@ function studySurface(plugin,api,primary){
     if(dead||!ready||!ItemView||!plugin.registerView)return;
     const existing=leaves().slice();
     if(!primary.visible()){
+      returnToNote();
       if(existing.length)remember(existing[0]);
       stopTracking();
       for(const leaf of existing)leaf.detach();
@@ -664,7 +685,7 @@ function studySurface(plugin,api,primary){
   }
   async function enterLibrary(mode='import',source=null){
     if(dead)return;
-    if(!view?.body||!primary.visible())await openLearn();
+    if(!view?.body||!primary.visible()||(mobile&&!showing()))await openLearn();
     if(!view?.body||dead)return;
     if(mode==='import')importPage();
     else if(mode==='note'){
@@ -714,7 +735,8 @@ function studySurface(plugin,api,primary){
   const appearance=pref('look')||{};
   let minimal=appearance.minimal===true;
   let size=[16,19,22].includes(appearance.size)?appearance.size:19;
-  let fontSize=[13,14,15,16].includes(appearance.fontSize)?appearance.fontSize:14;
+  const fontSizes=mobile?[16,18,20]:[13,14,15,16],defaultFontSize=mobile?20:14;
+  let fontSize=fontSizes.includes(appearance.fontSize)?appearance.fontSize:defaultFontSize;
   let color=/^#[0-9a-f]{6}$/i.test(appearance.color)?appearance.color:null;
   function decorate(node){
     if(!node)return;
@@ -747,6 +769,8 @@ function studySurface(plugin,api,primary){
         alternative=button(doc.body,'sv-launcher sv-fallback',title(),activate,launcherIcon);
         if(alternative.firstElementChild)elem(alternative,'span','sv-launcher-text',title());
       }
+      // Keep the shortcut out of the vault switcher while the left drawer is open.
+      if(mobile)alternative.hidden=w.leftSplit?.collapsed===false;
       decorate(alternative);
     }else{alternative?.remove();alternative=null}
   }
@@ -764,6 +788,22 @@ function studySurface(plugin,api,primary){
       elem(line,'span','sv-pref-name',label);
       return elem(line,'div','sv-pref-control');
     };
+    const skins=plugin.roundsSkins.api;
+    const skinTitle=t('皮肤','Skin');
+    const picker=elem(row(skinTitle),'select','dropdown rr-skin-picker');
+    picker.setAttribute('aria-label',skinTitle);
+    function refreshSkins(){
+      const entries=skins.list();
+      picker.parentElement.parentElement.hidden=entries.length<2;
+      picker.replaceChildren();
+      for(const item of entries){
+        const option=elem(picker,'option','',item.id==='default'?t('默认','Default'):item.name);
+        option.value=item.id;
+      }
+      picker.value=skins.active();
+    }
+    picker.onchange=()=>skins.select(picker.value);
+    refreshSkins();
     const minimalLabel=t('极简模式','Minimal mode');
     const minimalRow=elem(box,'label','sv-pref-line sv-pref-switch');
     elem(minimalRow,'span','sv-pref-name',minimalLabel);
@@ -785,7 +825,7 @@ function studySurface(plugin,api,primary){
     });
     const fontLabel=t('面板字号','Panel font size');
     const fonts=preferenceChoices(row(fontLabel),fontLabel,
-      [13,14,15,16].map(n=>[n,n+' px']),fontSize,n=>{fontSize=n;apply(true)});
+      fontSizes.map(n=>[n,n+' px']),fontSize,n=>{fontSize=n;apply(true)});
     const apply=save=>{
       minimalSwitch.checked=minimal;
       sizes(size);fonts(fontSize);
@@ -799,12 +839,13 @@ function studySurface(plugin,api,primary){
       if(save)pref('look',minimal?{size,color,fontSize,minimal}:{size,color,fontSize});
     };
     const reset=button(head,'sv-text-button sv-pref-reset',t('恢复默认','Reset'),()=>{
-      minimal=false;color=null;size=19;fontSize=14;apply(true);
+      skins.reset();minimal=false;color=null;size=19;fontSize=defaultFontSize;apply(true);
     });
     reset.setAttribute('aria-label',name+' · '+reset.textContent);
     input.oninput=()=>{color=input.value;apply(false)};
     input.onchange=()=>{color=input.value;apply(true)};
     apply(false);
+    return skins.subscribe(refreshSkins);
   }
   if(ItemView&&plugin.registerView){
     class StudyView extends ItemView{
@@ -831,12 +872,16 @@ function studySurface(plugin,api,primary){
         this.importButton=button(tools,'sv-icon sv-import',t('导入题库','Import questions'),()=>enterLibrary(),'file-input');
         this.importText=elem(this.importButton,'span','sv-import-name',t('导入题库','Import questions'));
         this.importText.hidden=true;
-        if(Menu)button(tools,'sv-icon sv-move',t('移动 Learn','Move Learn'),moveMenu,'panels-top-left');
+        if(!mobile&&Menu)button(tools,'sv-icon sv-move',t('移动 Learn','Move Learn'),moveMenu,'panels-top-left');
         button(tools,'sv-icon sv-settings',t('Learn 设置','Learn settings'),()=>settings(),'settings');
         button(tools,'sv-icon sv-fold',t('收起 Learn','Hide Learn'),()=>{
           if(primary.visible())primary.toggle();
         },'chevron-down');
         this.body=elem(root,'div','sv-sections');
+        this.groupSkin=attachGroupSkin(this,plugin.roundsSkins,panelName,{
+          import:()=>enterLibrary(),settings:()=>settings('look'),fold:()=>primary.toggle(),
+          move:()=>this.tools.querySelector?.('.sv-move')?.click()
+        });
         // A touchscreen laptop can also report a mouse. Follow the pointer
         // in use so a touch never depends on a hover-only add button.
         this.body.onpointerover=e=>{
@@ -876,6 +921,15 @@ function studySurface(plugin,api,primary){
           this.lastTitle=name;
           this.leaf.updateHeader?.();
         }
+        if(mobile){
+          // Obsidian already draws the plugin icon and title above a drawer tab.
+          const native=this.leaf.getRoot?.()===w.leftSplit;
+          this.brand.hidden=!!label||native;
+          this.heading.hidden=native&&!label;
+          this.importText.hidden=!!label||!native;
+          this.head.classList.toggle("sv-drawer",native);
+          return;
+        }
         const tabs=this.containerEl?.closest?.('.workspace-tabs');
         const bar=tabs?.querySelector(':scope > .workspace-tab-header-container');
         const buttons=bar?.querySelectorAll('.workspace-tab-header');
@@ -910,6 +964,7 @@ function studySurface(plugin,api,primary){
         if(!this.body||dead||desk&&part!==desk)return;
         if(!label&&part&&this.route&&this.route.part!==part)return;
         this.route=label?{part,label,back}:null;
+        this.groupSkin?.update();
         this.backButton.hidden=!label;
         this.syncHeader();
         this.body.classList.toggle('sv-detail',!!label);
@@ -934,12 +989,14 @@ function studySurface(plugin,api,primary){
           node.hidden=!!this.route&&this.route.part!==p;
           x.release=p.mount(node,(label,back)=>this.navigate(p,label,back));
         }
+        this.groupSkin?.update();
       }
       onResize(){
         super.onResize?.();
         this.syncHeader();
       }
       async onClose(){
+        this.groupSkin?.dispose();this.groupSkin=null;
         if(view===this){desk=null;clearTimeout(refreshTimer)}
         this.releaseHeader();
         for(const {release} of this.childrenByPart.values())release?.();
@@ -1002,7 +1059,8 @@ function studySurface(plugin,api,primary){
           this.copyImport.setAttribute('aria-label',copyLabel);
           this.copyImport.title=text('和原文件一起发给 AI','Send to your AI with the source file');
           this.sharedLook.replaceChildren();
-          lookSettings(this.sharedLook,text);
+          this.releaseSkins?.();
+          this.releaseSkins=lookSettings(this.sharedLook,text);
         }
         // Only redraw live preferences. A participant with a pending form keeps its draft.
         for(const [p,x] of this.mounted)if(parts.get(p.id)!==p||(changed&&p.livePreferences)){
@@ -1040,6 +1098,7 @@ function studySurface(plugin,api,primary){
         this.containerEl.scrollTop=0;
       }
       hide(){
+        this.releaseSkins?.();this.releaseSkins=null;
         for(const {release} of this.mounted.values())release?.();
         this.mounted.clear();this.pages.clear();this.layout=null;
       }
@@ -1083,16 +1142,17 @@ function studySurface(plugin,api,primary){
     if(dead)return;
     ready=true;
     const Observer=doc?.defaultView?.ResizeObserver;
-    if(Observer&&ribbon){
+    if(Observer&&(ribbon||mobile)){
       watch=new Observer(launcher);
-      watch.observe(ribbon);
+      if(ribbon)watch.observe(ribbon);
+      if(mobile&&w.leftSplit?.containerEl)watch.observe(w.leftSplit.containerEl);
     }
     requested=primary.visible();
     launcher();schedule();
   }
   if(w?.onLayoutReady)w.onLayoutReady(begin);else begin();
   return {
-    sync,settings,enterLibrary,revisit,locate,show:()=>schedule(null,true),
+    sync,settings,enterLibrary,revisit,locate,returnToNote,show:()=>schedule(null,true),
     add(p){
       parts.set(p.id,p);refresh();
       if(freshHeight&&parts.size>1){

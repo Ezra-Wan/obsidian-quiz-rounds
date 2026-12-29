@@ -29,4 +29,13 @@ function answerOrder(q){
   return q.correct.map(i=>sorted.indexOf(labels[i])).sort((a,b)=>a-b).join(',');
 }
 
-module.exports={literalFence,normalizeOutsideCode,normalize,answerKey,answerOrder};
+// Labels follow the source or the option's position, never the keyboard layout.
+function optionLabel(q,index){
+  if(q.optionLabels?.[index])return q.optionLabels[index];
+  // Legacy JSON banks have no A–Z limit.
+  let label='';
+  for(let i=index;i>=0;i=Math.floor(i/26)-1)label=String.fromCharCode(65+i%26)+label;
+  return label;
+}
+
+module.exports={literalFence,normalizeOutsideCode,normalize,answerKey,answerOrder,optionLabel};

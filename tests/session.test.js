@@ -5,11 +5,15 @@ const {practice,keyset,secret}=require('../src/session');
 const sample=require('./practice-fixture');
 const banks=[sample,{...sample,id:'other',questions:sample.questions.map(q=>({...q,id:'other-'+q.id}))}];
 
-test('换布局按第五键选择不知道，五六选项题不占用有效键',()=>{
-  assert.deepEqual(keyset('1234',4),{keys:'1234',unknown:'5'});
-  assert.deepEqual(keyset('ASDF',2),{keys:'AS',unknown:'G'});
-  assert.deepEqual(keyset('QWER',6),{keys:'QWERTY',unknown:'U'});
-  assert.deepEqual(keyset('ASDF',5),{keys:'ASDFG',unknown:'H'});
+test('选项最多占用五个键，只有前四项时第五键仍为不知道',()=>{
+  for(const [layout,row] of [['1234','12345'],['QWER','QWERT'],['ASDF','ASDFG']]){
+    for(let n=2;n<=26;n++){
+      const {keys,unknown}=keyset(layout,n);
+      assert.equal(keys,row.slice(0,Math.min(5,n)));
+      assert.equal(unknown,n<5?row[4]:null);
+      if(unknown)assert.ok(!keys.includes(unknown));
+    }
+  }
 });
 test('不同模式和题库保存独立进度，重开已提交的题不重复判分',()=>{
   const p=practice(banks);
@@ -111,4 +115,41 @@ test('结算或交卷后追加题目只补剩下的题，不会重复记分',()=
     assert.equal(next.run.seen,1);
     assert.deepEqual(next.state.stats,p.state.stats);
   }
+});
+
+test('答题顺序和错题范围互相独立，旧错题草稿和各顺序草稿均可恢复',()=>{
+  const a=practice(banks);
+  a.choose(-1);a.confirm();a.confirm();a.choose(1);
+  a.open(a.bank.id,'wrong');a.choose(0);
+  const saved=structuredClone(a.state);
+  delete saved.order;
+  const p=practice(banks,saved);
+  assert.equal(p.order,'order');
+  assert.deepEqual(p.page().selected,[0]);
+  assert.equal(p.changeOrder('wrong'),false);
+  assert.equal(p.changeOrder('random'),true);
+  assert.equal(p.mode,'wrong');
+  assert.equal(p.order,'random');
+  assert.deepEqual(p.run.round.queue,['sample-0']);
+  p.choose(1);
+  p.toggleWrong();
+  assert.equal(p.mode,'random');
+  p.changeOrder('order');
+  assert.deepEqual(p.page().selected,[1]);
+  p.toggleWrong();assert.deepEqual(p.page().selected,[0]);
+  p.changeOrder('mix');assert.equal(p.mode,'wrong');assert.equal(p.order,'mix');
+  const q=practice(banks,structuredClone(p.state));
+  assert.equal(q.mode,'wrong');assert.equal(q.order,'mix');
+  q.changeOrder('random');assert.deepEqual(q.page().selected,[1]);
+  assert.equal(q.state.stats['sample-0'].attempts,1);
+});
+test('混合练错题时只从仍在错题本的题中穿插，错题归零后可直接返回原来的草稿',()=>{
+  const a=practice(banks);
+  a.choose(1);a.confirm();a.confirm();a.choose(-1);a.confirm();a.confirm();
+  a.changeOrder('mix');a.choose(0);
+  a.toggleWrong();assert.deepEqual(a.run.round.queue,['sample-1']);
+  assert.equal(a.run.round.reviewOrder,'mix');
+  for(const id of a.run.round.queue)a.state.stats[id].streak=999;
+  a.open(a.bank.id,'wrong',true);assert.equal(a.current(),undefined);
+  a.toggleWrong();assert.equal(a.mode,'mix');assert.deepEqual(a.page().selected,[0]);
 });

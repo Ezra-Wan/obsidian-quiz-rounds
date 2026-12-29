@@ -1,0 +1,106 @@
+/* Reuse the same embedded PNGs across all three native surfaces. */
+[data-rounds-view][data-rounds-skin^="rounds-skins."] {
+  --rs-lighting: url("bake:lighting");
+  --rs-grain: url("bake:grain");
+  --rs-satin: url("bake:satin");
+}
+
+/* A–C. Three different keycap profiles share a lighting sheet. */
+:is([data-rounds-skin="rounds-skins.a"], [data-rounds-skin="rounds-skins.b"], [data-rounds-skin="rounds-skins.c"]) {
+  --rs-key-surface: var(--rs-lighting) var(--rs-offset) center / 300% 100% no-repeat;
+  --rs-meter-shadow: inset 0 1px 3px #0006, 0 1px #fff2;
+  --rs-key-gap: 8px;
+  --rs-card-shadow: inset 0 1px #ffffff29, 0 2px 4px #09091222;
+}
+[data-rounds-skin="rounds-skins.a"] {
+  --rs-offset: 0%;
+  --rs-skin: radial-gradient(ellipse at 7% 25%, #9f8ce460, transparent 55%),
+    radial-gradient(ellipse at 86% 106%, #31c89e72, transparent 51%),
+    linear-gradient(145deg, #242338, #202036 53%, #10212b);
+  --rs-head: #18162666;
+  --rs-edit: #dcdcff29;
+  --rs-rail: #16122d60;
+  --rs-shadow: inset 0 1px 1px #ffffff80, inset 0 -2px 2px #14103040, 0 3px 6px #110f2552;
+  --rs-well: inset 0 2px 4px #080b2359, 0 1px #ffffff2e;
+  --rs-card: #f0e4ff0b;
+  --rs-button-face: linear-gradient(#fff5, transparent 55%, #6840ff20);
+}
+.sv-panel[data-rounds-skin="rounds-skins.a"] .sv-group-row {
+  --rs-glow: 0 0 8px color-mix(in srgb, var(--accent) 64%, transparent);
+}
+.sv-panel[data-rounds-skin="rounds-skins.a"] :is(.sv-kind .sv-mode,.sv-ops button) {
+  backdrop-filter: blur(8px) saturate(145%);
+}
+[data-rounds-skin="rounds-skins.b"] {
+  --rs-offset: 50%;
+  --rs-skin: linear-gradient(116deg,#13171b91,#0e10147a 28%,#2225299c 85%), url("bake:weave") 0 0 / 50px 50px;
+  --rs-head: linear-gradient(#34373f,#202126);
+  --rs-rail: #0a0b0e;
+  --rs-edit: #303238;
+  --rs-shadow: 0 0 0 2px #07070ade, inset 0 1px #ffffff5e, 0 2px 1px 1px #ffffff38;
+  --rs-well: inset 0 2px 4px #000, 0 1px #fff3;
+  --rs-card: #202127cf;
+  --rs-button-face: linear-gradient(#fff3,#0001);
+  --rs-meter-radius: 1px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.b"] .sv-group-row {
+  --rs-start: color-mix(in srgb, var(--accent) 15%, #14161a);
+  --rs-start-ink: var(--accent);
+  --rs-count: var(--accent);
+  --rs-glow: 0 0 6px var(--accent);
+}
+.sv-panel[data-rounds-skin="rounds-skins.b"] .sv-go svg {
+  filter: drop-shadow(0 0 3px currentColor);
+}
+[data-rounds-skin="rounds-skins.c"] {
+  --rs-offset: 100%;
+  --rs-radius: 50%;
+  --rs-skin: var(--rs-satin) 0 0 / 192px 96px,
+    linear-gradient(125deg,#e2e3e7,#c6c9ce 48%,#f1f1f3 78%,#d3d4db);
+  --rs-blend: soft-light, normal;
+  --rs-rail: #aeb1b6;
+  --rs-well: inset 1px 2px 4px #14182270, 0 1px #fff;
+  --rs-edit: #d9dbdf;
+  --rs-shadow: 0 0 0 1px #777b81, 0 2px 3px #22273380, 0 -1px 3px white;
+  --rs-card: #f7f7fa99;
+  --rs-button-face: linear-gradient(#fff3,transparent 42%,#0002);
+  --rs-meter-radius: 8px;
+}
+.sv-panel[data-rounds-skin="rounds-skins.c"] .sv-kind,
+.xr-ctrl[data-rounds-skin="rounds-skins.c"] { --rs-radius: 30px; }
+.sv-panel[data-rounds-skin="rounds-skins.c"] .sv-kind .sv-mode {
+  --rs-thumb: linear-gradient(#f8f9fc,#c9cdd1);
+  --rs-thumb-shadow: 0 2px 4px #292d3859, inset 0 1px #fff;
+  --rs-checked: #242637;
+}
+
+/* Segmentation is a non-interactive overlay, so the actual progress
+   widths, three Recall layers and the hit area stay native. */
+:is([data-rounds-skin="rounds-skins.b"],[data-rounds-skin="rounds-skins.i"],
+    [data-rounds-skin="rounds-skins.l"],[data-rounds-skin="rounds-skins.o"])
+:is(.sv-summary .sv-meter,.yp-line)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: repeating-linear-gradient(90deg, transparent 0 6px, #090c11ad 6px 8px);
+}
+
+/* Creation remains the original primary action. Use the same cap as Edit
+   (including its hover and keyboard states), without changing hit sizes. */
+body .sv-panel:is([data-rounds-skin="rounds-skins.a"], [data-rounds-skin="rounds-skins.b"],
+    [data-rounds-skin="rounds-skins.c"], [data-rounds-skin="rounds-skins.i"],
+    [data-rounds-skin="rounds-skins.l"], [data-rounds-skin="rounds-skins.m"],
+    [data-rounds-skin="rounds-skins.n"], [data-rounds-skin="rounds-skins.o"])[data-minimal=false]
+.sv-sections:not(.sv-detail) .sv-kind button.sv-tail {
+  color: var(--rs-edit-ink, var(--text-normal));
+  background: var(--rs-key-surface, none) var(--rs-edit, transparent);
+  box-shadow: var(--rs-add-shadow, var(--rs-shadow));
+  border-radius: var(--rs-radius);
+}
+body .sv-panel[data-rounds-skin="rounds-skins.k"][data-minimal=false]
+.sv-sections:not(.sv-detail) .sv-kind button.sv-tail {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--rr-line);
+}

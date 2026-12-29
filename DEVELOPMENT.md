@@ -10,8 +10,10 @@
 | `npm test` | 构建并执行本仓库测试 |
 | `npm run check` | 只读比较源码与已生成文件。先构建一次 |
 | `npm run package` | 生成 ZIP，随后重新计算并逐字节核对 |
+| `npm run build:skins` | 单独构建可选的 Rounds Skins 插件目录和 ZIP |
+| `npm run check:skins` | 只读核对已构建的皮肤目录和 ZIP |
 
-安装包只含插件目录下的 `main.js`、`manifest.json`、`styles.css` 和 `SKILL.md`。覆盖更新时，保留库内的设置和练习记录。改动源码后重新构建。构建脚本会检查循环依赖、找不到的模块和未接入的源码。
+Quiz 安装包只含插件目录下的 `main.js`、`manifest.json`、`styles.css` 和 `SKILL.md`。覆盖更新时，保留库内的设置和练习记录。改动源码后重新构建。构建脚本会检查循环依赖、找不到的模块和未接入的源码。
 
 生成目录为 `dist/yiji-practice/`。设置环境变量 `RECALL_ROUNDS_ENTRY` 为 Recall Rounds 构建后的 `main.js` 路径，再运行 `npm test` 可以加测联动。
 
@@ -29,6 +31,8 @@
 ## 皮肤接口 v1
 
 一份皮肤可以只换配色，也可以自己画 Learn、答题框或题旁控件。Quiz 和 Recall 独立安装。在同一个库里，两边共用一次注册和一次选择。
+
+[Rounds Skins](skins/README.md) 提供 A 到 O 共 15 套外观，演示如何通过 v1 注册配色，配合插件样式表保留三个原生界面。它单独安装，Quiz 和 Recall 都不依赖它。
 
 ### 先试一份配色
 

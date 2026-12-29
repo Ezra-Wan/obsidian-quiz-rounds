@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const {enableSkins}=require('./skin-fixture');
 const release=process.env.QUIZ_PLUGIN_DIR||path.join(__dirname,'../dist/yiji-practice');
 const markdown=['# 问题','','三颗行星','',String.fromCharCode(96).repeat(3)+'yiji-question',
  JSON.stringify({questionId:'one',stem:'离太阳最近的是？',type:'single',options:[{key:'A',text:'金星'},{key:'B',text:'水星'}],answers:['B']}),
@@ -413,6 +414,40 @@ test('右键选定范围与学习视图分开保留，目录改名迁移排除�
   next.onunload();
 });
 
+test('只装 Quiz 时换肤保留原生键位、六项题草稿和解析，停用后仍可答题',async()=>{
+  const lab=studyWorkspace(),file='题库/光学.md';
+  lab.addNote(file,'白光通过棱镜后分解成多种颜色的现象？\nA 反射\nB 色散\nC 衍射\nD 干涉\nE 偏振\nF 吸收\n答案：B\n解析：折射率与波长有关。');
+  const quiz=await lab.start(),stop=enableSkins(lab.w);
+  const api=quiz.roundsSkins.api;
+  groupEdit(lab,quiz,0,'光学',[file]);
+  practiceRow(lab);await quiz.dialog.ready;
+  const root=quiz.dialog.contentEl,find=cls=>root.querySelector('.yp-'+cls);
+  const choices=()=>find('choices').children;
+  root.key('5');assert.equal(root.key('6'),false);
+  assert.equal(choices()[4].attrs['aria-pressed'],'true');
+  choices()[5].click();
+  for(const {id} of api.list().slice(1)){
+    api.select(id);await Promise.resolve();
+    assert.equal(lab.root().attrs['data-rounds-skin'],id);
+    assert.equal(root.attrs['data-rounds-skin'],id);
+    assert.equal(choices().map(b=>b.querySelector('.yp-letter').textContent).join(''),'ABCDEF');
+    assert.equal(choices()[5].attrs['aria-pressed'],'true');
+    assert.equal(find('order-trigger').attrs['data-action'],'mode');
+    assert.equal(find('wrong').attrs['data-action'],'wrong');
+    assert.equal(find('keys').attrs['data-action'],'keys');
+    assert.equal(find('explanation'),undefined);
+  }
+  stop();
+  assert.equal(root.attrs['data-rounds-skin'],'default');
+  assert.equal(choices()[5].attrs['aria-pressed'],'true');
+  root.key('2');root.key(' ');
+  assert.equal(root.attrs['data-result'],'correct');
+  const unload=enableSkins(lab.w);
+  assert.equal(root.attrs['data-rounds-skin'],'rounds-skins.o');
+  assert.match(find('note').textContent,/折射率/);
+  unload();quiz.dialog.close();await quiz.writing;quiz.onunload();
+});
+
 // Optional local integration run. The runtime has no import or path to any peer.
 if(process.env.RECALL_ROUNDS_ENTRY){
   test('两套独立插件的组操作、拨片和样式保持一致',()=>{
@@ -434,6 +469,36 @@ if(process.env.RECALL_ROUNDS_ENTRY){
   vm.compileFunction(fs.readFileSync(process.env.RECALL_ROUNDS_ENTRY,'utf8'),['module','require'])(mod,id=>{
     assert.equal(id,'obsidian');
     return {Plugin:class{},ItemView:FakeItemView,PluginSettingTab:FakeSettings,...icons.api};
+  });
+  test('先装皮肤和 Recall，Quiz 加入并接管 Learn 后保持一次注册和同一选择',async()=>{
+    const lab=studyWorkspace(icons.api),stop=enableSkins(lab.w);
+    const peer=lab.wire(new mod.exports(),'xigai-mirror');
+    const doc=new Element().ownerDocument;doc.querySelectorAll=()=>[];
+    Object.assign(peer,{document:doc,guideLang:'zh',idx:new Map(),items:[],
+      obs:{disconnect(){},observe(){}},targets:new WeakMap(),
+      s:{marks:{q1:2},skip:{},sections:{},decks:[{id:1,name:'光学'}],options:{}}});
+    peer.registerStudyView();await nextUpdate();
+    const api=peer.roundsSkins.api;
+    assert.equal(api.list().length,16);
+    assert.ok(lab.find('sv-recall'));assert.equal(lab.find('sv-quiz'),undefined);
+    for(const {id} of api.list().slice(1)){
+      api.select(id);await Promise.resolve();
+      const line=new Element();
+      peer.controls(line,{key:'q1',title:'光的三原色？'});
+      const bar=line.querySelector('.xr-ctrl');
+      assert.equal(bar.attrs['data-rounds-skin'],id);
+      assert.deepEqual(bar.children.slice(0,3).map(n=>n.attrs['aria-pressed']),['true','true','false']);
+      assert.ok(bar.querySelector('.xr-favorite')&&bar.querySelector('.xr-note-link'));
+    }
+    const quiz=await lab.start();
+    assert.equal(quiz.roundsSkins.api,api);assert.equal(api.list().length,16);
+    assert.equal(lab.panes.length,1);assert.ok(lab.find('sv-quiz')&&lab.find('sv-recall'));
+    peer.onunload();await nextUpdate();
+    assert.equal(lab.root().attrs['data-rounds-skin'],'rounds-skins.o');
+    assert.ok(lab.find('sv-quiz'));assert.equal(lab.find('sv-recall'),undefined);
+    stop();await Promise.resolve();
+    assert.equal(lab.root().attrs['data-rounds-skin'],'default');
+    assert.equal(api.list().length,1);quiz.onunload();
   });
   for(const first of ['quiz','recall'])test('先加载 '+first+' 时图标、窗格、设置均只有一个，卸载后另一插件接管',async()=>{
     const lab=studyWorkspace(icons.api),otherVault=studyWorkspace(icons.api);
